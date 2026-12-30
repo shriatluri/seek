@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Launcher: runs the seek package next to this script with whatever python3 is on PATH.
+# No install step and no dependencies beyond Python 3.9+.
+set -euo pipefail
+here="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || echo "${BASH_SOURCE[0]}")")/.." && pwd)"
+export SEEK_HOME="${SEEK_HOME:-$here}"
+export PYTHONPATH="$here${PYTHONPATH:+:$PYTHONPATH}"
+exec "${SEEK_PYTHON:-python3}" -m seek "$@"

@@ -1,0 +1,12 @@
+# Personal and local state. None of this belongs in a public repo.
+profile.json
+.env
+data/
+MEMORY.md
+threads.json
+.lock
+
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store

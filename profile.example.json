@@ -1,0 +1,40 @@
+{
+  "name": "Your Name",
+  "email": "you@example.com",
+  "graduation": "May 2027",
+  "links": {
+    "site": "https://example.com",
+    "github": "https://github.com/you",
+    "linkedin": "https://www.linkedin.com/in/you/"
+  },
+  "targets": {
+    "roles": [
+      "software engineer", "software developer", "swe", "sde", "backend", "full stack", "fullstack",
+      "infrastructure", "platform engineer", "ml engineer", "machine learning engineer", "ai engineer",
+      "research engineer", "founding engineer", "product engineer", "forward deployed",
+      "member of technical staff", "systems engineer", "data engineer"
+    ],
+    "levels": ["new_grad"],
+    "locations": ["San Francisco", "SF", "Bay Area", "Palo Alto", "Mountain View", "New York", "NYC", "Remote"],
+    "remote_ok": true,
+    "interests": ["agents", "inference", "developer tools", "llm"],
+    "skills": ["Python", "TypeScript", "Go", "PostgreSQL", "AWS"],
+    "max_team_size": 1000,
+    "min_score": 55
+  },
+  "exclude": {
+    "title": ["senior", "sr", "staff", "principal", "lead", "manager", "director", "head", "vp", "phd"],
+    "companies": [],
+    "keywords": []
+  },
+  "pitch": {
+    "tagline": "one line that would make a recruiter open the email",
+    "intro": "Who you are in one sentence",
+    "proof": [
+      {"text": "One concrete thing you built, with a number", "tags": ["backend", "infrastructure", "go"]},
+      {"text": "A second one for a different kind of role", "tags": ["ml", "inference", "agents"]}
+    ],
+    "link": "https://example.com",
+    "ask": "Is the role still open, and would a 15-minute call make sense?"
+  }
+}

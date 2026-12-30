@@ -1,0 +1,171 @@
+"""Small HTTP client on urllib: polite per-host pacing, retries, and an on-disk cache.
+
+No third-party dependencies, so the tool runs on any box with Python 3.9+.
+"""
+from __future__ import annotations
+
+import gzip
+import hashlib
+import json
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from typing import Any, Dict, Optional
+
+from . import config
+
+USER_AGENT = "Mozilla/5.0 (compatible; seek/0.1; personal job search)"
+
+_host_locks: Dict[str, threading.Lock] = {}
+_host_last: Dict[str, float] = {}
+_registry_lock = threading.Lock()
+
+# Seconds to leave between two requests to the same host.
+HOST_INTERVAL = {
+    "www.ycombinator.com": 0.35,
+    "api.hunter.io": 0.25,
+    "api.apollo.io": 0.5,
+}
+DEFAULT_INTERVAL = 0.2
+
+
+class NetError(Exception):
+    """The request never produced an HTTP response (DNS, TLS, timeout, refused)."""
+
+
+class Response:
+    def __init__(self, status: int, text: str, url: str, headers: Optional[Dict[str, str]] = None, cached: bool = False):
+        self.status = status
+        self.text = text
+        self.url = url
+        self.headers = headers or {}
+        self.cached = cached
+
+    @property
+    def ok(self) -> bool:
+        return 200 <= self.status < 300
+
+    def json(self) -> Any:
+        return json.loads(self.text)
+
+    def json_or(self, default: Any = None) -> Any:
+        try:
+            return json.loads(self.text)
+        except (ValueError, TypeError):
+            return default
+
+
+def _pace(host: str) -> None:
+    with _registry_lock:
+        lock = _host_locks.setdefault(host, threading.Lock())
+    with lock:
+        gap = HOST_INTERVAL.get(host, DEFAULT_INTERVAL)
+        wait = _host_last.get(host, 0.0) + gap - time.monotonic()
+        if wait > 0:
+            time.sleep(wait)
+        _host_last[host] = time.monotonic()
+
+
+def _cache_file(key: str):
+    return config.cache_dir() / (hashlib.sha1(key.encode("utf-8")).hexdigest() + ".json")
+
+
+def _cache_get(key: str, ttl: float) -> Optional[Response]:
+    path = _cache_file(key)
+    try:
+        if time.time() - path.stat().st_mtime > ttl:
+            return None
+        blob = json.loads(path.read_text(encoding="utf-8"))
+        return Response(blob["status"], blob["text"], blob["url"], blob.get("headers"), cached=True)
+    except (OSError, ValueError, KeyError):
+        return None
+
+
+def _cache_put(key: str, resp: Response) -> None:
+    try:
+        _cache_file(key).write_text(
+            json.dumps({"status": resp.status, "text": resp.text, "url": resp.url, "headers": resp.headers}),
+            encoding="utf-8",
+        )
+    except OSError:
+        pass
+
+
+def fetch(
+    url: str,
+    method: str = "GET",
+    params: Optional[Dict[str, Any]] = None,
+    headers: Optional[Dict[str, str]] = None,
+    json_body: Any = None,
+    timeout: float = 25,
+    cache_ttl: float = 0,
+    retries: int = 2,
+) -> Response:
+    """Fetch a URL. HTTP error statuses come back as a Response; only transport failures raise NetError.
+
+    cache_ttl > 0 reuses a stored 2xx response younger than that many seconds.
+    Secrets belong in headers: the cache key covers the URL, params and body only.
+    """
+    if params:
+        query = urllib.parse.urlencode(params, doseq=True)
+        url = url + ("&" if "?" in url else "?") + query
+    body = None
+    send_headers = {"User-Agent": USER_AGENT, "Accept-Encoding": "gzip", "Accept": "*/*"}
+    if json_body is not None:
+        body = json.dumps(json_body).encode("utf-8")
+        send_headers["Content-Type"] = "application/json"
+    send_headers.update(headers or {})
+
+    cache_key = method + " " + url + (" " + hashlib.sha1(body).hexdigest() if body else "")
+    if cache_ttl > 0:
+        hit = _cache_get(cache_key, cache_ttl)
+        if hit is not None:
+            return hit
+
+    host = urllib.parse.urlsplit(url).netloc
+    last_error: Optional[Exception] = None
+    for attempt in range(retries + 1):
+        _pace(host)
+        req = urllib.request.Request(url, data=body, headers=send_headers, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as raw:
+                resp = _read(raw, raw.status, raw.geturl())
+        except urllib.error.HTTPError as err:
+            resp = _read(err, err.code, url)
+            if err.code in (429, 500, 502, 503, 504) and attempt < retries:
+                retry_after = resp.headers.get("retry-after", "")
+                delay = float(retry_after) if retry_after.isdigit() else 1.5 * (attempt + 1)
+                time.sleep(min(delay, 20))
+                continue
+            return resp
+        except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as err:
+            last_error = err
+            if attempt < retries:
+                time.sleep(1.0 * (attempt + 1))
+                continue
+            raise NetError(f"{method} {host}: {err}") from err
+        if cache_ttl > 0 and resp.ok:
+            _cache_put(cache_key, resp)
+        return resp
+    raise NetError(f"{method} {host}: {last_error}")
+
+
+def _read(raw: Any, status: int, url: str) -> Response:
+    data = raw.read()
+    headers = {k.lower(): v for k, v in raw.headers.items()} if raw.headers else {}
+    if headers.get("content-encoding") == "gzip":
+        try:
+            data = gzip.decompress(data)
+        except OSError:
+            pass
+    charset = "utf-8"
+    ctype = headers.get("content-type", "")
+    if "charset=" in ctype:
+        charset = ctype.split("charset=")[-1].split(";")[0].strip() or "utf-8"
+    try:
+        text = data.decode(charset, errors="replace")
+    except LookupError:
+        text = data.decode("utf-8", errors="replace")
+    return Response(status, text, url, headers)
