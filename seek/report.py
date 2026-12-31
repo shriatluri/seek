@@ -43,10 +43,17 @@ def collapse_duplicates(jobs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return [best[key] for key in order]
 
 
-def list_jobs(conn: sqlite3.Connection, status: Optional[str] = None, min_score: int = 0,
-              since_days: Optional[float] = None, source: Optional[str] = None, company: Optional[str] = None,
-              include_closed: bool = False, limit: int = 30) -> List[Dict[str, Any]]:
-    """Stored postings, best first, with duplicates collapsed and contact counts attached."""
+# Reasons that describe the company, not one role at it. The grouped list shows them once.
+_COMPANY_REASONS = ("investors:", "stage:", "hiring", "a company you named", "team of", "public or acquired")
+
+
+def company_reasons(reasons: List[str]) -> List[str]:
+    return [reason for reason in reasons or [] if reason.startswith(_COMPANY_REASONS)]
+
+
+def _select(conn: sqlite3.Connection, status: Optional[str] = None, min_score: int = 0,
+            since_days: Optional[float] = None, source: Optional[str] = None, company: Optional[str] = None,
+            include_closed: bool = False) -> List[Dict[str, Any]]:
     sql = db.JOB_SELECT + " WHERE j.score >= ?"
     args: List[Any] = [min_score]
     if not include_closed:
@@ -64,14 +71,54 @@ def list_jobs(conn: sqlite3.Connection, status: Optional[str] = None, min_score:
     jobs = db.rows(conn, sql, args)
     if since_days is not None:
         jobs = [j for j in jobs if (days_since(j["first_seen"]) or 0) <= since_days]
-    jobs = collapse_duplicates(jobs)[:limit]
+    jobs = collapse_duplicates(jobs)
+    for job in jobs:
+        job["reasons"] = json.loads(job["reasons"]) if job.get("reasons") else []
+        job["investors"] = json.loads(job["investors"]) if job.get("investors") else []
+    return jobs
+
+
+def _with_contacts(conn: sqlite3.Connection, jobs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     for job in jobs:
         people = db.people_for_job(conn, job["id"])
         job["contacts"] = len([p for p in people if p["role"] != "generic"])
         job["has_address"] = any(p.get("email") for p in people)
-        job["reasons"] = json.loads(job["reasons"]) if job.get("reasons") else []
-        job["investors"] = json.loads(job["investors"]) if job.get("investors") else []
     return jobs
+
+
+def list_jobs(conn: sqlite3.Connection, limit: int = 30, **filters: Any) -> List[Dict[str, Any]]:
+    """Stored postings, best first, with duplicates collapsed and contact counts attached."""
+    return _with_contacts(conn, _select(conn, **filters)[:limit])
+
+
+def group_by_company(jobs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Fold postings (best first) under their company; companies keep the order of their best posting."""
+    groups: Dict[Any, Dict[str, Any]] = {}
+    for job in jobs:
+        group = groups.get(job["company_id"])
+        if group is None:
+            group = groups[job["company_id"]] = {
+                "company": job["company"], "score": job["score"], "one_liner": job.get("one_liner"),
+                "why": company_reasons(job.get("reasons")), "roles": [],
+            }
+        group["roles"].append(job)
+    return list(groups.values())
+
+
+def list_companies(conn: sqlite3.Connection, limit: int = 30, roles: Optional[int] = 3,
+                   **filters: Any) -> List[Dict[str, Any]]:
+    """The same postings as list_jobs, one entry per company with its roles under it.
+
+    `limit` counts companies. Each shows its best `roles` postings (None for all) and says how
+    many more there are, so one company with many openings cannot fill the list.
+    """
+    groups = group_by_company(_select(conn, **filters))[:limit]
+    for group in groups:
+        total = len(group["roles"])
+        group["roles"] = _with_contacts(conn, group["roles"][:roles] if roles else group["roles"])
+        group["open_roles"] = total
+        group["more_roles"] = total - len(group["roles"])
+    return groups
 
 
 def job_line(job: Dict[str, Any]) -> str:
@@ -89,41 +136,60 @@ def job_line(job: Dict[str, Any]) -> str:
     return f"{bits[0]:<6} {bits[1]}  {bits[2]:<24}  {bits[3]:<46}  " + " · ".join(tail)
 
 
+def company_lines(group: Dict[str, Any]) -> List[str]:
+    """A company and its roles for the terminal: one heading line, then a line per role."""
+    count = group["open_roles"]
+    head = f"{group['company']}  ({count} role{'' if count == 1 else 's'})"
+    lines = [" · ".join([head] + group["why"])]
+    for job in group["roles"]:
+        tail = [clip(job.get("location") or "location not given", 26), age_label(job.get("posted_at")), job["source"]]
+        if job.get("contacts"):
+            tail.append(f"{job['contacts']} contact(s)")
+        lines.append(f"  #{job['id']:<5} {job['score']:>3}  {clip(job['title'], 50):<50}  " + " · ".join(tail))
+    if group["more_roles"]:
+        lines.append(f"  and {group['more_roles']} more: seek jobs --company \"{group['company']}\"")
+    return lines
+
+
 def digest(conn: sqlite3.Connection, profile: Dict[str, Any], since_days: Optional[float] = 1,
            limit: int = 25) -> str:
-    """Markdown digest of the shortlist: new matches first, then what is waiting on the operator."""
+    """Markdown digest of the shortlist: new matches by company, then what is waiting on the operator."""
     floor = int((profile.get("targets") or {}).get("min_score") or 55)
-    fresh = list_jobs(conn, status="new", min_score=floor, since_days=since_days, limit=limit)
+    fresh = list_companies(conn, status="new", min_score=floor, since_days=since_days, limit=limit)
     lines = [f"# Job digest, {today()}", ""]
-    strong = [j for j in fresh if j["score"] >= 75]
-    good = [j for j in fresh if j["score"] < 75]
+    strong = [g for g in fresh if g["score"] >= 75]
+    good = [g for g in fresh if g["score"] < 75]
     window = "all time" if since_days is None else f"last {since_days:g} day(s)"
     if not fresh:
         lines += [f"No new matches at or above score {floor} in the {window}.", ""]
-    for heading, group in (("Strong matches", strong), ("Good matches", good)):
-        if not group:
+    for heading, groups in (("Strong matches", strong), ("Good matches", good)):
+        if not groups:
             continue
         lines += [f"## {heading}", ""]
-        for job in group:
-            lines.append(f"### {job['title']}, {job['company']} (#{job['id']}, score {job['score']})")
-            facts = [job.get("location") or "location not given", f"posted {age_label(job.get('posted_at'))}"]
-            if job.get("salary"):
-                facts.append(job["salary"])
-            if job.get("equity"):
-                facts.append(f"equity {job['equity']}")
-            if job.get("yc_batch"):
-                facts.append(f"YC {job['yc_batch']}")
-            if job.get("team_size"):
-                facts.append(f"team of {job['team_size']}")
-            lines.append("- " + " · ".join(facts))
-            if job.get("one_liner"):
-                lines.append(f"- What they do: {job['one_liner']}")
-            if job["reasons"]:
-                lines.append("- Why it matched: " + "; ".join(job["reasons"]))
-            contact = f"{job['contacts']} named contact(s)" if job["contacts"] else "no contact yet"
-            lines.append(f"- Contacts: {contact}. Next: `seek reach {job['id']}`")
-            sources = [job["source"]] + job.get("other_sources", [])
-            lines.append(f"- Link: {job.get('url') or 'none'} ({', '.join(dict.fromkeys(sources))})")
+        for group in groups:
+            best = group["roles"][0]
+            count = group["open_roles"]
+            lines.append(f"### {group['company']} ({count} matching role{'' if count == 1 else 's'}, best score {group['score']})")
+            facts = [f"YC {best['yc_batch']}" if best.get("yc_batch") else None,
+                     f"team of {best['team_size']}" if best.get("team_size") else None] + group["why"]
+            if any(facts):
+                lines.append("- " + " · ".join(f for f in facts if f))
+            if group.get("one_liner"):
+                lines.append(f"- What they do: {group['one_liner']}")
+            for job in group["roles"]:
+                facts = [job.get("location") or "location not given", f"posted {age_label(job.get('posted_at'))}",
+                         job.get("salary"), f"equity {job['equity']}" if job.get("equity") else None]
+                about_role = [r for r in job["reasons"] if r not in group["why"]]
+                contact = f"{job['contacts']} named contact(s)" if job["contacts"] else "no contact yet"
+                sources = ", ".join(dict.fromkeys([job["source"]] + job.get("other_sources", [])))
+                lines.append(f"- **{job['title']}** (#{job['id']}, score {job['score']}): "
+                             + " · ".join(f for f in facts if f))
+                if about_role:
+                    lines.append("  - Why it matched: " + "; ".join(about_role))
+                lines.append(f"  - Contacts: {contact}. Next: `seek reach {job['id']}`")
+                lines.append(f"  - Link: {job.get('url') or 'none'} ({sources})")
+            if group["more_roles"]:
+                lines.append(f"- and {group['more_roles']} more: `seek jobs --company \"{group['company']}\"`")
             lines.append("")
     waiting = db.rows(
         conn, db.JOB_SELECT + " WHERE j.status IN ('shortlisted', 'reached', 'applied', 'interviewing') "

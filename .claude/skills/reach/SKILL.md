@@ -54,7 +54,8 @@ their address and how sure it is, and a draft the operator can send themselves.
    1. The role by its exact title, and why you are writing to this person in particular.
    2. Who the operator is, in one line.
    3. One thing they built that matches a must-have in the posting, in the posting's own
-      words where they fit. Pick from `me.pitch.proof`; never invent an accomplishment.
+      words where they fit. Pick from `me.pitch.proof`, or from a highlight under
+      `me.experience` or `me.projects` when one fits better; never invent an accomplishment.
    4. One link.
    5. One question that is easy to answer.
 

@@ -163,6 +163,9 @@ _ADDED_COLUMNS = (
     ("companies", "investors", "TEXT"),   # JSON list of investor names, from VC job boards
     ("companies", "stage", "TEXT"),       # funding stage as the source reported it, e.g. 'seed'
     ("boards", "origin", "TEXT"),         # 'seed', 'manual' or 'vc' (found through a VC board)
+    ("outreach", "sent_via", "TEXT"),     # 'gmail' when the page sent it; empty when the operator sent it elsewhere
+    ("outreach", "sent_at", "TEXT"),
+    ("outreach", "message_id", "TEXT"),   # the mail provider's id for a message the page sent
 )
 
 

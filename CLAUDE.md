@@ -1,7 +1,8 @@
 # seek
 
 A personal job-search toolkit: it finds startup roles, the people behind each posting, a
-work address with an honest confidence label, and a first-touch draft. It never sends mail.
+work address with an honest confidence label, and a first-touch draft. Mail goes out only
+when the operator presses Send on one draft in the local page.
 
 Everything runs through one CLI, `bin/seek` (Python 3.9+, standard library only, no install).
 State is one SQLite file at `data/seek.db`. Run `bin/seek doctor` first in a new checkout.
@@ -10,6 +11,7 @@ State is one SQLite file at `data/seek.db`. Run `bin/seek doctor` first in a new
 
 Use the skills in `.claude/skills/`:
 
+- `build-profile`: fill or update `profile.json` from a resume, a LinkedIn export and a conversation.
 - `find-jobs`: scan sources, triage the shortlist, write the digest.
 - `reach`: one posting in; recruiter, hiring manager or founder, address and draft out.
 - `track`: record what was sent, replies, bounces and application status.
@@ -19,8 +21,11 @@ purpose; `seek show <id> --json` and `seek context <id>` carry the full text.
 
 ## Rules that do not bend
 
-1. **Nothing is sent.** No command sends email and no agent may send one on the operator's
-   behalf. Drafts are text. The operator sends from their own mailbox, then `seek sent` records it.
+1. **Only the operator sends.** No command sends email and no agent may send one, or cause one
+   to be sent, on the operator's behalf. Drafts are text. The operator either sends from their
+   own mailbox and `seek sent` records it, or presses Send on one draft in `seek ui`, which sends
+   that one message from their linked Gmail account and records it. Never add a command, a
+   batch, a schedule or an agent path that sends.
 2. **Work addresses only.** Addresses at a company domain, or ones the company published for
    hiring. Never look up or store personal emails or phone numbers.
 3. **Say how sure an address is.** Report the status exactly as stored: `verified` and
@@ -33,11 +38,28 @@ purpose; `seek show <id> --json` and `seek context <id>` carry the full text.
    shortlist; work the postings the operator picked, a handful a day.
 6. **Personal data stays local.** `profile.json`, `.env` and `data/` are gitignored. Never
    commit them or paste their contents into anything public.
+7. **The profile says only what the operator said.** Change it through `seek profile merge`,
+   `set` or `answer`, from a document they gave or words they used. Never add a claim, a
+   number or a skill that no source supports; drafts repeat it in their name.
 
 ## Working on the code
 
 - Layout: `seek/sources/` (job sources), `seek/people/` (who to contact), `seek/emails/`
   (address finding and checking), `seek/pipeline.py` (the two workflows), `seek/cli.py`.
+  `seek/profile.py` scores postings against the profile, and `seek/investors.py` rates who
+  backs the company from `seek/investor_tiers.json`; `seek/profile_doc.py` documents the
+  profile's shape, checks it for gaps and is the only code that writes it.
+  `seek/track.py` holds the two writes that record progress (a posting's status, what happened
+  to a message); the CLI and the page both call it.
+- `seek ui` serves `seek/ui.html`, one page with its data written in by `seek/ui.py`. Postings
+  are untrusted text: the page builds elements with its `h()` helper and never assembles HTML
+  from data. The server answers on 127.0.0.1 only and takes changes only with the token it
+  wrote into the page. Keep both true. It must not grow a way to edit the profile.
+- `seek/gmail.py` is the only code that can send mail, and `sending.send_draft` is its only
+  caller, reached only from the page's Send button. The checks in `seek/sending.py` (stored
+  work address, not invalid, still a draft, the text the operator saw, no placeholder, daily
+  cap, one at a time) are the reason sending is allowed at all; do not loosen them, and never
+  call `gmail.send` from the CLI, the pipeline or a test without a fake.
 - Every source returns postings in the shape documented in `seek/sources/__init__.py`.
   A new source is one module that returns that shape plus a line in `pipeline.scan`.
 - A posting that lives on a Greenhouse, Lever, Ashby or Workable page gets the uid

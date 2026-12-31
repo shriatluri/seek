@@ -125,10 +125,12 @@ def fetch(
     timeout: float = 25,
     cache_ttl: float = 0,
     retries: int = 2,
+    form: Optional[Dict[str, str]] = None,
 ) -> Response:
     """Fetch a URL. HTTP error statuses come back as a Response; only transport failures raise NetError.
 
     cache_ttl > 0 reuses a stored 2xx response younger than that many seconds.
+    form sends the fields as a URL-encoded body, the way a token endpoint expects them.
     Secrets belong in headers: the cache key covers the URL, params and body only.
     """
     if params:
@@ -139,6 +141,9 @@ def fetch(
     if json_body is not None:
         body = json.dumps(json_body).encode("utf-8")
         send_headers["Content-Type"] = "application/json"
+    elif form is not None:
+        body = urllib.parse.urlencode(form).encode("utf-8")
+        send_headers["Content-Type"] = "application/x-www-form-urlencoded"
     send_headers.update(headers or {})
 
     cache_key = _cache_key(method, url, body)

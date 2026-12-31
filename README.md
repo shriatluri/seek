@@ -2,7 +2,7 @@
 
 A job-search toolkit for one person looking for startup roles. It finds postings that fit
 your profile, the people behind each one, a work address with a label saying how sure it
-is, and a first-touch draft. It never sends anything.
+is, and a first-touch draft. Nothing goes out unless you press Send on that one message.
 
 It is a single command-line tool with no dependencies (Python 3.9+, standard library),
 built to be driven by you or by a coding agent. Everything works without API keys.
@@ -11,12 +11,12 @@ built to be driven by you or by a coding agent. Everything works without API key
 
 ```sh
 git clone https://github.com/shriatluri/seek.git && cd seek
-cp profile.example.json profile.json     # then fill it in: roles, level, cities, pitch
+cp profile.example.json profile.json     # then fill it in, or let an agent do it (see below)
 bin/seek doctor                          # checks Python, the profile, network, mail port, keys
 bin/seek boards seed                     # watch a starter list of startup job boards
 bin/seek vcs seed                        # watch 70 venture firms' portfolio job boards
 bin/seek scan                            # about ten minutes the first time
-bin/seek jobs                            # the shortlist, best match first
+bin/seek jobs                            # the shortlist by company, best first
 bin/seek reach ID                        # one posting: people, addresses, drafts
 ```
 
@@ -28,7 +28,11 @@ a Hacker News comment, or any page that carries schema.org job data).
 **Finds jobs** from sources that need no login: Y Combinator company pages, the portfolio
 job boards of venture firms, the monthly Hacker News Who is Hiring thread, public new-grad
 lists, and the job boards of companies you choose to watch. Each posting gets a score from
-0 to 100 and the reasons for it: role, level, location, your interests, company stage, age.
+0 to 100 and the reasons for it. The company counts most (up to 40 points): who backs it,
+ranked S to F in `seek/investor_tiers.json`, plus its stage and size. Role, level, location,
+your interests and the posting's age make up the rest. The investor ranking is opinion; put
+your own in the profile (`targets.investor_tiers`), and name companies you want
+(`targets.companies`) to lift them.
 
 **Finds the people.** In order: founders and the hiring manager named on a YC posting,
 contacts printed in the posting, addresses the company publishes on its own site, and
@@ -42,6 +46,76 @@ session before any message is sent. Paid lookups are a fallback.
 `reach` skill; you send it from your own mailbox.
 
 **Keeps the pipeline**: what you sent, replies, bounces, follow-ups due, application status.
+
+## Your profile
+
+Everything is judged against `profile.json`: which postings match, and what a draft says
+about you. It holds a record of you (education, each role and project with its highlights,
+skills, what you want and what rules a job out) and the working parts derived from it
+(target roles and locations, exclusions, the pitch).
+
+The intended way to fill it is the `build-profile` skill in Claude Code: give it your resume
+and your LinkedIn profile saved as a PDF, and it reads both, shows you what it understood,
+then asks the questions no document answers. Under it are three commands anyone can use:
+
+```sh
+bin/seek profile check                    # what is missing, and the question that would fill it
+bin/seek profile merge changes.json       # lay new sections over the profile; validates first
+bin/seek profile set targets.min_score 60 # change one field
+```
+
+Every change keeps the previous version under `data/profile-history/`, and a change to
+targets or exclusions re-scores the stored postings.
+
+## The page
+
+```sh
+bin/seek ui
+```
+
+opens one page in your browser with everything in one place:
+
+- **Today**: counts for each stage, follow-ups that are due, drafts ready to send, the best new matches.
+- **Pipeline**: every posting you shortlisted, reached out about or applied to, with the people
+  at each company, their addresses and how sure each address is. Change a status or add a note here.
+- **Outreach**: everyone you have a draft for or have written to. Read and edit a draft, then
+  send it from the page with your Gmail (below), or copy it into your own mail and press
+  "I sent it". Later record a reply, no reply or a bounce.
+- **Matches**: the unreviewed shortlist with search. Shortlist, mark applied or skip.
+- **Profile**: what seek knows about you and what it is still missing.
+
+The page never edits the profile, and sends mail only as described below. It is served on
+`127.0.0.1` only, so it is reachable from this machine and nowhere else. To use it with seek running on a server,
+forward the port: `ssh -L 8765:127.0.0.1:8765 you@server`, run `seek ui --no-open` there, and
+open `http://127.0.0.1:8765/` here. `seek ui --export page.html` writes a read-only snapshot;
+it contains your profile and contacts, so treat it like `profile.json`.
+
+### Sending from the page
+
+Link your Gmail account once and each draft gets a **Send from Gmail** button. One press sends
+that one message, exactly as it reads on screen, after a confirmation that names the address
+and how sure it is. seek asks Google only for permission to send and to know your address: it
+cannot read, search or delete your mail. It refuses to send to an address marked invalid, a
+draft with a `[placeholder]` left in it, anything already sent, and more than
+`SEEK_SEND_DAILY_CAP` messages (default 20) in 24 hours. There is no command that sends, so an
+agent driving the CLI cannot.
+
+Google requires each person to bring their own client for this. It is free and needs no billing
+account; the console's labels move around, but the steps are:
+
+1. At <https://console.cloud.google.com/>, create a project and enable the **Gmail API** in it.
+2. Set up the OAuth consent screen (Google Auth Platform): user type **External**, and add your
+   own Gmail address under test users.
+3. Create an OAuth client of type **Desktop app**. Put its two values in `.env`:
+   `SEEK_GOOGLE_CLIENT_ID=...` and `SEEK_GOOGLE_CLIENT_SECRET=...`
+4. Restart `seek ui`, open Outreach and press **Connect Gmail**. Google will say the app is not
+   verified (it is yours); continue, and tick the box that allows sending.
+
+While the consent screen's publishing status is "Testing", Google ends the link after 7 days
+and you connect again. Setting the status to "In production" removes that; for your own use
+it does not need Google's verification. The link is stored in `data/gmail.json`, readable
+only by you; **Disconnect** deletes it and asks Google to revoke it. Bounces and replies are
+not detected, since seek cannot read your mail: record them on the page.
 
 ## Venture firms' portfolio boards
 
@@ -86,7 +160,7 @@ hosts block; `seek doctor` reports which you have. Without it, pattern addresses
 | | |
 |---|---|
 | `seek scan [--sources yc,hn,simplify,vc,boards]` | Read sources, score, store matches |
-| `seek jobs [--status new] [--since DAYS] [--company X]` | List postings |
+| `seek jobs [--status new] [--since DAYS] [--company X] [--roles N] [--flat]` | List postings by company, roles under each |
 | `seek show <id>` | One posting with its people and outreach |
 | `seek add <url>` or `seek add --company X --title Y` | Add a posting yourself |
 | `seek reach <id-or-url> [--free] [--count N]` | People, addresses and drafts for one posting |
@@ -99,7 +173,9 @@ hosts block; `seek doctor` reports which you have. Without it, pattern addresses
 | `seek boards add "<company>"` | Watch a company's job board |
 | `seek vcs list` / `seek vcs add <host>` | The venture firms' portfolio boards being read |
 | `seek company set-domain "<company>" <domain>` | Correct a wrong email domain |
-| `seek rescore` | Re-score after editing the profile |
+| `seek profile check` / `merge <file>` / `set <field> <value>` | See what the profile lacks; change it |
+| `seek rescore` | Re-score after editing the profile by hand |
+| `seek ui` | The local page: pipeline, outreach, matches and profile. `--export FILE` for a snapshot |
 | `seek ledger` | Paid provider calls and credits |
 
 Add `--json` to most commands for structured output. `reach` also writes `summary.md`,
@@ -118,13 +194,15 @@ forbids them for one run.
 Open the checkout in Claude Code. `CLAUDE.md` gives the rules, and three skills in
 `.claude/skills/` carry the procedures:
 
+- `build-profile`: resume, LinkedIn and a conversation in; a complete profile out.
 - `find-jobs`: scan, triage the shortlist, report.
 - `reach`: one posting to people, addresses and rewritten drafts.
 - `track`: record sends, replies and status; report where things stand.
 
 ## Rules built in
 
-- Nothing is sent, by the tool or by an agent using it.
+- Only you send: one message per press of Send on the page, from your own account. No command
+  sends, and no agent may.
 - Work addresses only: at the company's domain, or published by the company for hiring.
 - Every address is reported with its status.
 - Low volume: one posting at a time, a handful a day.

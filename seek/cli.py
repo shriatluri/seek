@@ -4,17 +4,17 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from datetime import datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from . import __version__, company as company_mod
-from . import config, db, http, outreach, pipeline, profile as profile_mod, report
+from . import config, db, gmail, http, outreach, pipeline, profile as profile_mod, profile_doc, report, track, ui
 from .emails import dns, smtp, waterfall
 from .people import PERSON_ROLE_HELP, classify_title, finder, rank_for_job
 from .sources import ats, vc
 from .sources.posting import UnreadablePosting
-from .util import age_label, clip, now_iso
+from .util import age_label, clip, now
 
 
 def _out(args: argparse.Namespace, payload: Any, text: str) -> None:
@@ -117,6 +117,11 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         check("hunter key", False, "not set (optional). Adds recruiter lists and a finder.", required=False)
     check("apollo key", bool(config.apollo_key()),
           "set" if config.apollo_key() else "not set (optional). Adds people search by title.", required=False)
+    mail = gmail.status()
+    check("gmail sending", mail["linked"],
+          f"linked as {mail['address'] or 'your account'}; drafts can be sent from `seek ui`" if mail["linked"]
+          else "client set, not linked yet. Press Connect Gmail in `seek ui`" if mail["configured"]
+          else "not set (optional). Lets you send a draft from `seek ui`; see the README", required=False)
     failed = [c for c in checks if not c["ok"] and c["required"]]
     text = "\n".join(f"{'ok  ' if c['ok'] else ('FAIL' if c['required'] else 'off ')}  {c['check']:<14} {c['detail']}"
                      for c in checks)
@@ -126,8 +131,62 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 
 
 def cmd_profile(args: argparse.Namespace) -> int:
-    prof = profile_mod.load()
-    _out(args, prof, f"{config.profile_path()}\n\n" + json.dumps(prof, indent=2))
+    action, rest = args.action, args.values
+    if action == "show":
+        prof = profile_mod.load()
+        _out(args, prof, f"{config.profile_path()}\n\n" + json.dumps(prof, indent=2, ensure_ascii=False))
+        return 0
+    if action == "check":
+        report_ = profile_doc.check(profile_mod.load())
+        _out(args, report_, profile_doc.check_text(report_))
+        return 0
+    if action == "summary":
+        head, lines = profile_doc.summary(profile_mod.load())
+        _out(args, {"head": head, "lines": lines}, "\n".join([head or "(no name yet)"] + ["  " + line for line in lines]))
+        return 0
+    path = config.profile_path()
+    before = profile_doc.read_raw()
+    if action == "init":
+        if path.is_file():
+            raise SystemExit(f"{path} already exists. Change it with: seek profile merge <file>")
+        after = {"name": "", "links": {}, "targets": {}, "exclude": {}, "pitch": {}}
+    elif action == "merge":
+        if len(rest) != 1:
+            raise SystemExit("usage: seek profile merge <file.json>   (use - to read the JSON from standard input)")
+        try:
+            text = sys.stdin.read() if rest[0] == "-" else Path(rest[0]).read_text(encoding="utf-8")
+            fragment = json.loads(text)
+        except (OSError, ValueError) as err:
+            raise SystemExit(f"Could not read a JSON object from {rest[0]}: {err}")
+        if not isinstance(fragment, dict):
+            raise SystemExit("The file must hold one JSON object: the sections to change.")
+        after = profile_doc.merge(before, fragment)
+    elif action == "set":
+        if len(rest) != 2:
+            raise SystemExit("usage: seek profile set <field.path> <value>   e.g. seek profile set targets.min_score 60")
+        try:
+            after = profile_doc.set_path(before, rest[0], profile_doc.parse_value(rest[1]))
+        except ValueError as err:
+            raise SystemExit(str(err))
+    elif action == "answer":
+        if len(rest) != 2:
+            raise SystemExit('usage: seek profile answer "<question>" "<what they said>"')
+        after = profile_doc.merge(before, {"answers": [profile_doc.answer(rest[0], rest[1])]})
+    else:
+        return 2
+    try:
+        profile_doc.write(after)
+    except ValueError as err:
+        raise SystemExit(str(err))
+    rescored = None
+    if profile_doc.changed_scoring(before, after) and not args.no_rescore:
+        rescored = pipeline.rescore(db.connect(), profile_mod.load())
+    report_ = profile_doc.check(profile_mod.load())
+    lines = [f"Saved {path}. The previous version is in {profile_doc.history_dir()}."]
+    if rescored is not None:
+        lines.append(f"Targets or exclusions changed: re-scored stored postings ({rescored} changed).")
+    lines += ["", profile_doc.check_text(report_)]
+    _out(args, {"saved": str(path), "rescored": rescored, "check": report_}, "\n".join(lines))
     return 0
 
 
@@ -167,11 +226,18 @@ def cmd_jobs(args: argparse.Namespace) -> int:
     conn = db.connect()
     prof = profile_mod.load()
     floor = args.min_score if args.min_score is not None else int((prof.get("targets") or {}).get("min_score") or 55)
-    jobs = report.list_jobs(conn, status=args.status, min_score=floor, since_days=args.since, source=args.source,
-                            company=args.company, include_closed=args.closed, limit=args.limit)
-    text = "\n".join(report.job_line(j) for j in jobs) if jobs else \
-        "No postings match. Run `seek scan`, or lower the bar with --min-score."
-    _out(args, [_slim(j) for j in jobs], text)
+    filters = dict(status=args.status, min_score=floor, since_days=args.since, source=args.source,
+                   company=args.company, include_closed=args.closed)
+    nothing = "No postings match. Run `seek scan`, or lower the bar with --min-score."
+    if args.flat:
+        jobs = report.list_jobs(conn, limit=args.limit, **filters)
+        _out(args, [_slim(j) for j in jobs], "\n".join(report.job_line(j) for j in jobs) if jobs else nothing)
+        return 0
+    # Naming a company means "show me its roles", so none are folded away.
+    roles = None if args.company or args.roles == 0 else args.roles
+    groups = report.list_companies(conn, limit=args.limit, roles=roles, **filters)
+    text = "\n\n".join("\n".join(report.company_lines(g)) for g in groups) if groups else nothing
+    _out(args, [dict(g, roles=[_slim(j) for j in g["roles"]]) for g in groups], text)
     return 0
 
 
@@ -325,10 +391,12 @@ def cmd_context(args: argparse.Namespace) -> int:
         "posted": age_label(job.get("posted_at")),
         "people": [{k: p.get(k) for k in ("id", "full_name", "first_name", "title", "role", "email", "email_status",
                                           "linkedin_url")} for p in people],
-        "me": {"name": prof.get("name"), "graduation": prof.get("graduation"), "links": prof.get("links"),
-               "pitch": prof.get("pitch")},
+        "me": {key: prof.get(key) for key in (
+            "name", "headline", "graduation", "start_date", "work_authorization", "location", "links", "pitch",
+            "education", "experience", "projects", "skills", "preferences", "answers") if prof.get(key)},
         "rules": ["Four or five sentences.", "Use the posting's own words for the role and one must-have.",
-                  "One concrete thing I did that matches.", "One link, one question.",
+                  "One concrete thing I did that matches, taken from me.pitch.proof or a highlight under "
+                  "me.experience or me.projects. Never invent one.", "One link, one question.",
                   "Never send. Save with: seek draft <job-id> <person-id> --subject ... --body-file ..."],
     }
     print(json.dumps(bundle, indent=2, default=str))
@@ -378,23 +446,8 @@ def _set_outreach(args: argparse.Namespace, status: str) -> int:
     conn = db.connect()
     job = _job_or_exit(conn, args.job)
     person = _person_or_exit(conn, args.person)
-    stamp = now_iso()
-    follow_up = None
-    if status == "sent":
-        follow_up = (datetime.now() + timedelta(days=args.follow_up)).strftime("%Y-%m-%d")
-    row = db.one(conn, "SELECT id FROM outreach WHERE job_id = ? AND person_id = ? AND channel = ?",
-                 (job["id"], person["id"], args.channel))
-    if row is None:
-        conn.execute("INSERT INTO outreach (job_id, person_id, channel, status, follow_up_on, created_at, updated_at) "
-                     "VALUES (?, ?, ?, ?, ?, ?, ?)", (job["id"], person["id"], args.channel, status, follow_up, stamp, stamp))
-    else:
-        conn.execute("UPDATE outreach SET status = ?, follow_up_on = ?, updated_at = ? WHERE id = ?",
-                     (status, follow_up, stamp, row["id"]))
-    if status == "sent" and job["status"] in ("new", "shortlisted"):
-        conn.execute("UPDATE jobs SET status = 'reached' WHERE id = ?", (job["id"],))
-    if status == "bounced":
-        conn.execute("UPDATE people SET email_status = 'invalid', updated_at = ? WHERE id = ?", (stamp, person["id"]))
-    conn.commit()
+    follow_up = track.record_outreach(conn, job, person, status, channel=args.channel,
+                                      follow_up_days=getattr(args, "follow_up", track.FOLLOW_UP_DAYS))
     extra = f" Follow-up due {follow_up}." if follow_up else ""
     _out(args, {"job": job["id"], "person": person["id"], "status": status, "follow_up_on": follow_up},
          f"Marked {status}: {person['full_name']} about #{job['id']} {job['title']}.{extra}")
@@ -411,13 +464,14 @@ def cmd_outcome(args: argparse.Namespace) -> int:
 
 def cmd_outreach(args: argparse.Namespace) -> int:
     conn = db.connect()
-    found = db.rows(
-        conn, "SELECT o.id, o.status, o.channel, o.follow_up_on, o.updated_at, o.job_id, o.person_id, p.full_name, "
-        "p.email, c.name AS company, j.title FROM outreach o JOIN people p ON p.id = o.person_id "
-        "JOIN companies c ON c.id = p.company_id LEFT JOIN jobs j ON j.id = o.job_id ORDER BY o.updated_at DESC")
+    # The list leaves out each draft's text; `seek draft <job> <person>` prints it.
+    keep = ("id", "status", "channel", "follow_up_on", "updated_at", "job_id", "person_id", "full_name", "email",
+            "company", "sent_via")
+    found = [dict({key: row[key] for key in keep}, title=row["job_title"]) for row in track.list_outreach(conn)]
     lines = [f"{r['status']:<9} {r['updated_at'][:10]}  #{r['job_id']} {clip(r['title'] or '', 34):<34} "
              f"{clip(r['company'], 20):<20} {r['full_name']} <{r['email'] or 'no address'}>"
              + (f"  follow up {r['follow_up_on']}" if r["follow_up_on"] and r["status"] == "sent" else "")
+             + ("  (sent from the page)" if r["sent_via"] == "gmail" and r["status"] != "drafted" else "")
              for r in found]
     _out(args, found, "\n".join(lines) if lines else "No outreach logged yet.")
     return 0
@@ -428,13 +482,8 @@ def cmd_track(args: argparse.Namespace) -> int:
     changed = []
     for ref in args.jobs:
         job = _job_or_exit(conn, ref)
-        if args.note:
-            merged = ((job.get("notes") or "") + f"\n{now_iso()[:10]}: {args.note}").strip()
-            conn.execute("UPDATE jobs SET status = ?, notes = ? WHERE id = ?", (args.status, merged, job["id"]))
-        else:
-            conn.execute("UPDATE jobs SET status = ? WHERE id = ?", (args.status, job["id"]))
+        track.set_status(conn, job, args.status, args.note)
         changed.append(job["id"])
-    conn.commit()
     _out(args, {"jobs": changed, "status": args.status}, f"Set {len(changed)} posting(s) to '{args.status}'.")
     return 0
 
@@ -577,7 +626,7 @@ def cmd_digest(args: argparse.Namespace) -> int:
 
 def cmd_ledger(args: argparse.Namespace) -> int:
     conn = db.connect()
-    since = (datetime.utcnow() - timedelta(days=args.days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    since = (now() - timedelta(days=args.days)).strftime("%Y-%m-%dT%H:%M:%SZ")
     found = db.rows(conn, "SELECT * FROM ledger WHERE ts >= ? ORDER BY id", (since,))
     totals: Dict[str, float] = {}
     for row in found:
@@ -586,6 +635,14 @@ def cmd_ledger(args: argparse.Namespace) -> int:
     lines += ["", "Credits by provider: " + (", ".join(f"{k} {v:g}" for k, v in totals.items()) or "none")]
     _out(args, {"rows": found, "totals": totals}, "\n".join(lines))
     return 0
+
+
+def cmd_ui(args: argparse.Namespace) -> int:
+    if args.export:
+        path = ui.export(args.export)
+        print(f"Wrote {path}. It holds your profile and contacts; keep it on this machine.")
+        return 0
+    return ui.serve(port=args.port, open_browser=not args.no_open)
 
 
 # --- parser ------------------------------------------------------------------
@@ -607,7 +664,14 @@ def build_parser() -> argparse.ArgumentParser:
         return cmd
 
     add("doctor", cmd_doctor, "check the setup: profile, network, mail port and provider keys")
-    add("profile", cmd_profile, "print the search profile in use")
+    cmd = add("profile", cmd_profile, "show the profile, check what it is missing, or change it")
+    cmd.add_argument("action", nargs="?", default="show",
+                     choices=("show", "check", "summary", "merge", "set", "answer", "init"),
+                     help="show (default) | check: what is missing, with the question to ask | summary | "
+                          "merge <file.json or ->: lay new sections over the profile | set <field.path> <value> | "
+                          "answer \"<question>\" \"<answer>\": keep something said in conversation | init")
+    cmd.add_argument("values", nargs="*")
+    cmd.add_argument("--no-rescore", action="store_true", help="do not re-score postings after a change to targets")
 
     cmd = add("scan", cmd_scan, "read job sources, score them against the profile and store the matches")
     cmd.add_argument("--sources", default=",".join(pipeline.ALL_SOURCES), help="comma list: yc,hn,simplify,vc,boards")
@@ -618,14 +682,17 @@ def build_parser() -> argparse.ArgumentParser:
 
     add("rescore", cmd_rescore, "re-score stored postings after editing the profile")
 
-    cmd = add("jobs", cmd_jobs, "list stored postings, best match first")
+    cmd = add("jobs", cmd_jobs, "list stored postings by company, best match first")
     cmd.add_argument("--status", choices=db.JOB_STATUSES)
     cmd.add_argument("--min-score", type=int, help="default: targets.min_score from the profile")
     cmd.add_argument("--since", type=float, metavar="DAYS", help="only postings first seen in the last DAYS")
     cmd.add_argument("--source")
     cmd.add_argument("--company")
     cmd.add_argument("--closed", action="store_true", help="include postings that have closed")
-    cmd.add_argument("--limit", type=int, default=30)
+    cmd.add_argument("--limit", type=int, default=30, help="how many companies (postings with --flat)")
+    cmd.add_argument("--roles", type=int, default=3, metavar="N",
+                     help="roles shown under each company; 0 for all (default 3, all with --company)")
+    cmd.add_argument("--flat", action="store_true", help="one line per posting, not grouped by company")
 
     cmd = add("show", cmd_show, "show one posting with its people and outreach")
     cmd.add_argument("job")
@@ -678,14 +745,14 @@ def build_parser() -> argparse.ArgumentParser:
     cmd = add("sent", cmd_sent, "record that you sent a message; moves the posting to 'reached'")
     cmd.add_argument("job")
     cmd.add_argument("person")
-    cmd.add_argument("--channel", default="email", choices=("email", "linkedin", "x", "other"))
+    cmd.add_argument("--channel", default="email", choices=track.CHANNELS)
     cmd.add_argument("--follow-up", type=int, default=5, metavar="DAYS", help="remind after this many days")
 
     cmd = add("outcome", cmd_outcome, "record what happened to a sent message")
     cmd.add_argument("job")
     cmd.add_argument("person")
     cmd.add_argument("result", choices=("replied", "bounced", "no_reply"))
-    cmd.add_argument("--channel", default="email", choices=("email", "linkedin", "x", "other"))
+    cmd.add_argument("--channel", default="email", choices=track.CHANNELS)
 
     add("outreach", cmd_outreach, "list every draft and sent message")
 
@@ -719,6 +786,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     cmd = add("ledger", cmd_ledger, "provider calls and credits spent")
     cmd.add_argument("--days", type=int, default=30)
+
+    cmd = add("ui", cmd_ui, "open the local page: pipeline, outreach, matches and profile", parents=())
+    cmd.add_argument("--port", type=int, default=ui.DEFAULT_PORT, help=f"default {ui.DEFAULT_PORT}; this machine only")
+    cmd.add_argument("--no-open", action="store_true", help="do not open a browser")
+    cmd.add_argument("--export", metavar="FILE", help="write a read-only snapshot to FILE instead of serving")
     return parser
 
 

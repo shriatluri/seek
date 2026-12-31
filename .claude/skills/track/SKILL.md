@@ -22,14 +22,14 @@ State lives in `data/seek.db`; change it only through the `seek` CLI.
 Add `--note "..."` to `seek track` for anything worth remembering (who they spoke to,
 what the next step is, the date). Notes are appended with the day's date.
 
-If you do not know the ids, find them first: `seek jobs --company "<name>" --min-score 0`,
+If you do not know the ids, find them first: `seek jobs --company "<name>" --min-score 0` (every role at that company),
 then `seek show <job-id>` for the person ids. Do not guess an id.
 
 ## Reporting where things stand
 
 - `seek digest --all` for new matches, postings in progress, and follow-ups that are due.
 - `seek outreach` for every draft and sent message with its status.
-- `seek jobs --status interviewing --min-score 0` (or any status) for one stage.
+- `seek jobs --status interviewing --min-score 0 --flat` (or any status) for one stage.
 
 When asked for a status, answer in this order: anything needing action today (follow-ups
 due, replies to answer), then interviews and offers, then what is waiting on someone else.
@@ -43,4 +43,6 @@ provider key set. Do not resend to a variation of the same guess more than once.
 ## Do not
 
 - Do not mark something sent, applied or replied unless the operator told you it happened.
+- A message the operator sent with the Send button in `seek ui` is recorded already (`seek
+  outreach` shows it as sent). Only replies and bounces to it still need recording.
 - Do not delete rows from the database to tidy up; use `skipped`.

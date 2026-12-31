@@ -10,7 +10,13 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import config
+from . import investors
 from .util import company_key, days_since
+
+STILL_LISTED_DAYS = 14   # a posting its source showed this recently counts as open
+
+# Funding stages that earn the startup bonus when the profile names none.
+DEFAULT_STAGES = ("pre seed", "seed", "series a")
 
 DEFAULT_PROFILE: Dict[str, Any] = {
     "name": "",
@@ -29,6 +35,9 @@ DEFAULT_PROFILE: Dict[str, Any] = {
         "remote_ok": True,
         "interests": [],
         "skills": [],
+        "stages": list(DEFAULT_STAGES),
+        "companies": [],
+        "investor_tiers": {},
         "max_team_size": 1000,
         "min_score": 55,
     },
@@ -62,6 +71,7 @@ _HOME = re.compile(
     r"(?i)\b(us|usa|u\.s\.|united states|americas?|amer|north america|worldwide|global|anywhere|"
     r"san francisco|sf|bay area|new york|nyc|seattle|boston|austin|los angeles|chicago|denver|"
     r"[a-z .]+, (?:ca|ny|wa|tx|ma|co|il))\b")
+_LATE_STAGE = re.compile(r"series [d-z]\b|private equity")
 _YEARS = re.compile(r"(?i)(\d{1,2})\s*\+?\s*(?:-|to|–)?\s*(?:\d{1,2})?\s*\+?\s*(?:years|yrs)")
 
 
@@ -103,6 +113,11 @@ def min_years_required(text: str, need_context: bool = True) -> Optional[int]:
     return min(found) if found else None
 
 
+def _stage(value: Any) -> str:
+    """A funding stage as the boards and the profile both spell it: 'Series-A' -> 'series a'."""
+    return " ".join(str(value or "").lower().replace("-", " ").replace("_", " ").split())
+
+
 def dedup_key(company: str, title: str) -> str:
     """Same role posted through two channels should collapse to one key."""
     cleaned = re.sub(r"\(.*?\)|\[.*?\]", " ", (title or "").lower())
@@ -112,7 +127,12 @@ def dedup_key(company: str, title: str) -> str:
 
 
 def score_job(job: Dict[str, Any], profile: Dict[str, Any]) -> Tuple[int, List[str]]:
-    """Score one posting from 0 to 100 and say why. A score of 0 means a hard exclusion."""
+    """Score one posting from 0 to 100 and say why. A score of 0 means a hard exclusion.
+
+    The points, at most: role 20, level 20, location 10, interests and skills 10, the company 40
+    (who backs it, its stage, size and hiring), how recent 10, and 10 more for a company the person named.
+    The company carries the most because a matching title at a weak company is not a good job.
+    """
     targets = profile.get("targets", {})
     exclude = profile.get("exclude", {})
     levels = set(targets.get("levels") or [])
@@ -138,10 +158,10 @@ def score_job(job: Dict[str, Any], profile: Dict[str, Any]) -> Tuple[int, List[s
     score = 0
     strong = next((r for r in targets.get("roles", []) if _word_in(r, title_l)), None)
     if strong and not _OFF_DISCIPLINE.search(title):
-        score += 25
+        score += 20
         reasons.append(f"role: {strong}")
     elif _ENGINEERISH.search(title) and not _OFF_DISCIPLINE.search(title):
-        score += 12
+        score += 10
         reasons.append("role: engineering, not a listed title")
     else:
         return 0, ["title is not a target role"]
@@ -151,29 +171,31 @@ def score_job(job: Dict[str, Any], profile: Dict[str, Any]) -> Tuple[int, List[s
     if is_intern:
         if "intern" not in levels:
             return 0, ["internship, and the profile does not target internships"]
-        score += 30
+        score += 20
         reasons.append("level: internship")
     elif _NEW_GRAD.search(title_l) or _NEW_GRAD.search(level_hint):
         if "new_grad" in levels:
-            score += 30
+            score += 20
             reasons.append("level: new grad or early career")
         else:
-            score += 5
+            score += 3
     else:
         years = min_years_required(level_hint, need_context=False) if level_hint else None
         if years is None:
             years = min_years_required(description)
         if years is None:
-            score += 8
+            score += 6
             reasons.append("level: not stated")
-        elif years <= 1:
-            score += 22
-            reasons.append(f"level: {years}+ years")
-        elif years == 2:
-            score += 12
-            reasons.append("level: 2+ years")
+        elif years == 0:
+            score += 15
+            reasons.append("level: no experience required")
+        elif years <= 2:
+            # The profile's levels are new grad and intern: no full-time years. Startups hire
+            # new grads into roles that ask for one or two; three or more is a different hire.
+            score += 9 if years == 1 else 6
+            reasons.append(f"level: asks {years}+ years")
         elif years <= 4:
-            score -= 15
+            score -= 25
             reasons.append(f"level: asks {years}+ years")
         else:
             score -= 40
@@ -190,13 +212,13 @@ def score_job(job: Dict[str, Any], profile: Dict[str, Any]) -> Tuple[int, List[s
         score -= 15
         reasons.append(f"location: {job.get('location')} (outside the US)")
     elif matched:
-        score += 15
+        score += 10
         reasons.append(f"location: {matched}")
     elif remote and targets.get("remote_ok", True):
-        score += 12
+        score += 8
         reasons.append("location: remote")
     elif not location:
-        score += 5
+        score += 3
     else:
         score -= 10
         reasons.append(f"location: {job.get('location')} (not a target)")
@@ -204,47 +226,63 @@ def score_job(job: Dict[str, Any], profile: Dict[str, Any]) -> Tuple[int, List[s
     # Interests and skills
     interest_hits = [w for w in targets.get("interests", []) if _word_in(w, blob)]
     skill_hits = [w for w in targets.get("skills", []) if _word_in(w, blob)]
-    bonus = min(12, 4 * len(interest_hits)) + min(5, len(skill_hits))
+    bonus = min(8, 3 * len(interest_hits)) + min(4, len(skill_hits))
     if bonus:
-        score += min(15, bonus)
+        score += min(10, bonus)
         shown = (interest_hits + skill_hits)[:4]
         reasons.append("matches: " + ", ".join(shown))
 
-    # Startup signal
-    team_size = job.get("team_size")
-    startup = 0
+    # The company: who backs it, then its stage and size
+    named = list(job.get("investors") or [])
     if job.get("yc_batch"):
-        startup += 6
-        reasons.append(f"YC {job['yc_batch']}")
-    if job.get("source") == "hn":
-        startup += 5
-    elif job.get("source") in ("greenhouse", "lever", "ashby", "workable") and not job.get("yc_batch"):
-        startup += 4
-        reasons.append("on your watchlist")
-    investors = job.get("investors") or []
-    if investors:
-        if not job.get("yc_batch"):
-            startup += 3
-        reasons.append("backed by " + ", ".join(investors[:2]) + (f" +{len(investors) - 2}" if len(investors) > 2 else ""))
-    stage = (job.get("stage") or "").lower().replace("-", " ").replace("_", " ")
-    if stage.startswith(("pre seed", "seed", "series a")):
-        startup += 3
-        reasons.append(f"stage: {stage}")
-    elif stage in ("ipo", "public", "acquisition", "acquired"):
-        startup -= 6
-        reasons.append("public or acquired company")
-    if isinstance(team_size, int) and team_size > 0:
-        if team_size <= 50:
-            startup += 4
-        elif team_size <= 200:
-            startup += 2
-        if team_size > int(targets.get("max_team_size") or 10**9):
-            startup -= 10
+        named.append("Y Combinator")
+    backers = investors.rate(named, " ".join([description, job.get("one_liner") or ""]),
+                             targets.get("investor_tiers"))
+    stage = _stage(job.get("stage"))
+    team_size = job.get("team_size") if isinstance(job.get("team_size"), int) else 0
+    too_big = team_size > int(targets.get("max_team_size") or 10**9)
+    exited = stage in ("ipo", "public", "acquisition", "acquired")
+    quality = 0
+    if too_big or exited or _LATE_STAGE.match(stage):
+        # The ranking of investors is about early companies. Sequoia on the cap table of a
+        # 20,000-person company says nothing about joining it now.
+        quality -= 10
+        if exited:
+            reasons.append("public or acquired company")
+        elif too_big:
             reasons.append(f"team of {team_size} is above the size cap")
-    score += min(10, startup)
+        else:
+            reasons.append(f"stage: {stage} (later than you want)")
+    else:
+        quality += investors.points(backers)
+        reasons.append("investors: " + (investors.describe(backers) if backers else "none known"))
+        wanted = tuple(_stage(s) for s in targets.get("stages", DEFAULT_STAGES) if _stage(s))
+        if stage and wanted and stage.startswith(wanted):
+            quality += 5
+            reasons.append(f"stage: {stage}")
+        if 0 < team_size <= 50:
+            quality += 3
+        elif 0 < team_size <= 200:
+            quality += 2
+        # Growth, as far as a job board shows it: how many roles are open, against the team's size.
+        open_roles = job.get("open_roles") if isinstance(job.get("open_roles"), int) else 0
+        if open_roles >= 5 and team_size and open_roles / team_size >= 0.25:
+            quality += 4
+            reasons.append(f"hiring fast: {open_roles} open roles for a team of {team_size}")
+        elif open_roles >= 10:
+            quality += 2
+            reasons.append(f"hiring: {open_roles} open roles")
+    score += min(40, quality)
+    if company_key(company) in {company_key(c) for c in targets.get("companies") or []}:
+        score += 10
+        reasons.append("a company you named")
 
-    # Recency
+    # How recent. A new posting is a seat being filled now. An old one that its source still
+    # lists is a standing opening (one posting, many hires), so its age costs nothing; an old one
+    # that has not been seen lately is probably gone.
     age = days_since(job.get("posted_at"))
+    unseen = days_since(job.get("last_seen")) if job.get("last_seen") else 0
+    listed = job.get("active", 1) not in (0, False) and (unseen or 0) <= STILL_LISTED_DAYS
     if age is None:
         score += 3
     elif age <= 3:
@@ -258,5 +296,16 @@ def score_job(job: Dict[str, Any], profile: Dict[str, Any]) -> Tuple[int, List[s
         score += 4
     elif age <= 60:
         score += 2
+    elif age > 90 and listed:
+        reasons.append(f"open for {int(age // 30)} months and still listed")
+    elif age > 365:
+        score -= 20
+        reasons.append("posted over a year ago and no longer listed")
+    elif age > 180:
+        score -= 10
+        reasons.append("posted over 6 months ago and no longer listed")
+    elif age > 90:
+        score -= 5
+        reasons.append("posted over 3 months ago and no longer listed")
 
     return max(1, min(100, score)), reasons

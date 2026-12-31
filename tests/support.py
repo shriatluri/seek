@@ -41,7 +41,7 @@ PROFILE = {
 Path(os.environ["SEEK_PROFILE"]).write_text(json.dumps(PROFILE), encoding="utf-8")
 
 from seek import company as company_mod  # noqa: E402
-from seek import db, http  # noqa: E402
+from seek import db, http, outreach  # noqa: E402
 
 
 def _no_network(*args, **kwargs):
@@ -58,3 +58,23 @@ def fresh_db():
     os.close(handle)
     os.unlink(path)
     return db.connect(path)
+
+
+PROFILE_WITH_EMAIL = dict(PROFILE, email="me@example.com")
+
+
+def seed(conn):
+    """Two companies. Acme has a strong posting with a founder and a draft; Other has a weak one."""
+    acme = db.upsert_company(conn, "Acme", domain="acme.com")
+    other = db.upsert_company(conn, "Other", domain="other.com")
+    strong = db.upsert_job(conn, "t:strong", "manual", acme, title="Backend Engineer", url="https://acme.com/jobs/1")["id"]
+    weak = db.upsert_job(conn, "t:weak", "manual", other, title="Sales Lead")["id"]
+    conn.execute("UPDATE jobs SET score = 90, reasons = ? WHERE id = ?", (json.dumps(["role: backend"]), strong))
+    conn.execute("UPDATE jobs SET score = 20 WHERE id = ?", (weak,))
+    jane = db.upsert_person(conn, acme, "Jane Doe", title="Founder", role="founder", email="jane@acme.com",
+                            email_status="accept_all")
+    sam = db.upsert_person(conn, other, "Sam Roe", role="recruiter")
+    db.link_person(conn, strong, jane)
+    outreach.save_draft(conn, strong, jane, "Backend Engineer at Acme", "Hi Jane,\n\nA draft.")
+    conn.commit()
+    return {"strong": strong, "weak": weak, "jane": jane, "sam": sam}

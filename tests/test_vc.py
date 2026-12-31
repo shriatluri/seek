@@ -1,7 +1,7 @@
 import base64
 import json
 import unittest
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import urlsplit
 
 from tests import support
 from seek import db, http, pipeline
@@ -260,18 +260,37 @@ class PipelineTests(NetCase):
         row = db.one(conn, db.JOB_SELECT)
         self.assertEqual(json.loads(row["investors"]), ["Accel", "Sequoia Capital"])
         self.assertEqual(row["stage"], "seed")
-        self.assertIn("backed by Sequoia Capital, Accel", json.loads(row["reasons"]))  # as this scan listed them
+        self.assertIn("investors: Sequoia Capital (S), Accel (A)", json.loads(row["reasons"]))
 
     def test_scoring_reads_investors_and_stage(self):
         base = {"title": "Software Engineer", "company": "Bolt Labs", "location": "San Francisco", "source": "vc"}
         plain, _ = score_job(dict(base), support.PROFILE)
         backed, reasons = score_job(dict(base, investors=["Accel", "GV", "Felicis"], stage="series a"), support.PROFILE)
-        self.assertEqual(backed - plain, 6)
-        self.assertIn("backed by Accel, GV +1", reasons)
+        self.assertEqual(backed - plain, 27)   # Accel is tier A (22), and series a is a wanted stage (5)
+        self.assertIn("investors: Accel (A), Felicis (B, counts as C), GV (B, counts as C)", reasons)
         self.assertIn("stage: series a", reasons)
         acquired, reasons = score_job(dict(base, investors=["Accel"], stage="acquisition"), support.PROFILE)
-        self.assertEqual(acquired - plain, -3)
+        self.assertEqual(acquired - plain, -10)   # investors stop counting once a company has exited
         self.assertIn("public or acquired company", reasons)
+        self.assertFalse([r for r in reasons if r.startswith("investors:")])
+        for late in ({"stage": "series e"}, {"team_size": 20000}):
+            score, reasons = score_job(dict(base, investors=["Sequoia Capital"], **late), support.PROFILE)
+            self.assertEqual(score - plain, -10, late)
+        growth, _ = score_job(dict(base, investors=["Sequoia Capital"], stage="growth", team_size=75), support.PROFILE)
+        self.assertEqual(growth - plain, 32)
+
+    def test_the_profile_decides_which_stages_earn_the_bonus(self):
+        base = {"title": "Software Engineer", "company": "Bolt Labs", "location": "San Francisco", "source": "vc"}
+        wants_b = dict(support.PROFILE, targets=dict(support.PROFILE["targets"], stages=["Seed", "Series-B"]))
+        plain, _ = score_job(dict(base), wants_b)
+        series_b, reasons = score_job(dict(base, stage="series_b"), wants_b)
+        self.assertEqual(series_b - plain, 5)
+        self.assertIn("stage: series b", reasons)
+        for other in ("pre seed", "series a", "series c", "growth"):
+            score, reasons = score_job(dict(base, stage=other), wants_b)
+            self.assertEqual(score, plain, other)
+        default_b, _ = score_job(dict(base, stage="series b"), support.PROFILE)
+        self.assertEqual(default_b, score_job(dict(base), support.PROFILE)[0])
 
     def test_good_matches_put_their_company_board_on_the_watchlist(self):
         conn = support.fresh_db()

@@ -53,8 +53,8 @@ class ScoringTests(unittest.TestCase):
         return profile.score_job(job(**fields), self.profile)
 
     def test_new_grad_startup_role_scores_high(self):
-        score, reasons = self.score(title="Software Engineer, New Grad (2027)", yc_batch="Winter 2026", team_size=8,
-                                    description="We build agents for inference.")
+        score, reasons = self.score(title="Software Engineer, New Grad (2027)", investors=["Sequoia Capital"],
+                                    team_size=8, description="We build agents for inference.")
         self.assertGreaterEqual(score, 85)
         self.assertIn("level: new grad or early career", reasons)
 
@@ -69,7 +69,7 @@ class ScoringTests(unittest.TestCase):
     def test_internships_are_dropped_unless_targeted(self):
         self.assertEqual(self.score(title="Software Engineer Intern")[0], 0)
         self.profile["targets"]["levels"] = ["new_grad", "intern"]
-        self.assertGreater(self.score(title="Software Engineer Intern")[0], 55)
+        self.assertGreater(self.score(title="Software Engineer Intern", investors=["Accel"])[0], 55)
 
     def test_years_of_experience_move_the_score(self):
         fresh = self.score(description="1+ years of experience building APIs")[0]
@@ -77,6 +77,19 @@ class ScoringTests(unittest.TestCase):
         old = self.score(description="8+ years of industry experience")[0]
         self.assertGreater(fresh, mid)
         self.assertGreater(mid, old)
+
+    def test_one_or_two_years_is_fine_and_three_is_not(self):
+        silent = self.score(description="We build APIs.")[0]
+        none, reasons = self.score(description="0+ years of experience building APIs")
+        self.assertIn("level: no experience required", reasons)
+        one = self.score(description="1+ years of experience building APIs")[0]
+        two, reasons = self.score(description="2+ years of experience building APIs")
+        self.assertIn("level: asks 2+ years", reasons)
+        three = self.score(description="3+ years of experience building APIs")[0]
+        self.assertGreater(none, one)
+        self.assertGreater(one, two)
+        self.assertEqual(two, silent)
+        self.assertEqual(two - three, 31)
 
     def test_level_hint_is_read_without_context_words(self):
         self.assertGreater(self.score(level_hint="Any (new grads ok)")[0], self.score(level_hint="6+ years")[0])
@@ -87,6 +100,48 @@ class ScoringTests(unittest.TestCase):
         home = self.score(location="Remote (US)")[0]
         abroad = self.score(location="REMOTE (India)")[0]
         self.assertGreater(home, abroad + 20)
+
+    def test_old_postings_lose_points(self):
+        from datetime import datetime, timedelta, timezone
+
+        def posted(days):
+            return (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        fresh = self.score(posted_at=posted(2))[0]
+        quarter, _ = self.score(posted_at=posted(120), last_seen=posted(40))
+        stale, reasons = self.score(posted_at=posted(700), last_seen=posted(40))
+        self.assertEqual(fresh - quarter, 15)
+        self.assertEqual(fresh - stale, 30)
+        self.assertIn("posted over a year ago and no longer listed", reasons)
+        closed, _ = self.score(posted_at=posted(700), last_seen=posted(1), active=0)
+        self.assertEqual(closed, stale)
+
+    def test_an_old_posting_that_is_still_listed_keeps_its_points(self):
+        from datetime import datetime, timedelta, timezone
+
+        def posted(days):
+            return (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        undated = self.score()[0]
+        evergreen, reasons = self.score(posted_at=posted(200), last_seen=posted(1), active=1)
+        self.assertEqual(undated - evergreen, 3)          # it only misses the small credit for being new
+        self.assertIn("open for 6 months and still listed", reasons)
+        just_scanned, _ = self.score(posted_at=posted(200))     # straight from a source, not stored yet
+        self.assertEqual(just_scanned, evergreen)
+
+    def test_many_open_roles_for_the_team_size_counts_as_growth(self):
+        quiet = self.score(team_size=80, open_roles=3)[0]
+        fast, reasons = self.score(team_size=80, open_roles=40)
+        self.assertEqual(fast - quiet, 4)
+        self.assertIn("hiring fast: 40 open roles for a team of 80", reasons)
+        unknown_size, reasons = self.score(open_roles=16)
+        self.assertEqual(unknown_size - self.score()[0], 2)
+        self.assertIn("hiring: 16 open roles", reasons)
+
+    def test_a_company_the_person_named_ranks_higher(self):
+        plain = self.score(company="Bolt Labs")[0]
+        self.profile["targets"]["companies"] = ["bolt labs"]
+        named, reasons = self.score(company="Bolt Labs, Inc.")
+        self.assertEqual(named - plain, 10)
+        self.assertIn("a company you named", reasons)
 
     def test_excluded_company(self):
         self.assertEqual(self.score(company="Blocked Co")[0], 0)

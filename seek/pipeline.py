@@ -295,9 +295,12 @@ def _scan_boards(conn: sqlite3.Connection, profile: Dict[str, Any], say: Callabl
 def rescore(conn: sqlite3.Connection, profile: Dict[str, Any]) -> int:
     """Re-run scoring over every stored posting. Use after editing profile.json."""
     changed = 0
+    open_roles = {f"{b['ats']}:{b['token']}".lower(): b["last_count"]
+                  for b in db.rows(conn, "SELECT ats, token, last_count FROM boards WHERE last_count IS NOT NULL")}
     for job in db.rows(conn, db.JOB_SELECT):
         company = db.get_company(conn, job["company_id"]) or {}
         view = dict(job)
+        view["open_roles"] = open_roles.get(":".join((job["uid"] or "").split(":")[:2]).lower())
         view["tags"] = json.loads(company["tags"]) if company.get("tags") else []
         view["investors"] = json.loads(job["investors"]) if job.get("investors") else []
         score, reasons = score_job(view, profile)

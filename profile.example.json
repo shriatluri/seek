@@ -1,29 +1,172 @@
 {
   "name": "Your Name",
   "email": "you@example.com",
+  "headline": "One line on who you are",
+  "location": "City, ST",
   "graduation": "May 2027",
+  "start_date": "2027-06",
+  "work_authorization": "US citizen",
   "links": {
     "site": "https://example.com",
     "github": "https://github.com/you",
     "linkedin": "https://www.linkedin.com/in/you/"
   },
+  "education": [
+    {
+      "school": "Your University",
+      "degree": "Bachelor of Science",
+      "field": "Computer Science",
+      "end": "2027-05",
+      "gpa": "3.7/4.0",
+      "details": [
+        "Honors, coursework, clubs"
+      ]
+    }
+  ],
+  "experience": [
+    {
+      "company": "Company",
+      "title": "Software Engineering Intern",
+      "kind": "internship",
+      "start": "2026-05",
+      "end": "2026-08",
+      "location": "City, ST",
+      "summary": "Team and what it owns",
+      "highlights": [
+        {
+          "text": "What you built and what changed, with a number",
+          "skills": [
+            "Go",
+            "PostgreSQL"
+          ],
+          "tags": [
+            "backend",
+            "infrastructure"
+          ]
+        }
+      ]
+    }
+  ],
+  "projects": [
+    {
+      "name": "Project",
+      "url": "https://github.com/you/project",
+      "summary": "What it is",
+      "skills": [
+        "Python"
+      ],
+      "highlights": [
+        {
+          "text": "The hardest thing you solved, with a number",
+          "tags": [
+            "inference",
+            "agents"
+          ]
+        }
+      ]
+    }
+  ],
+  "skills": {
+    "languages": [
+      "Python",
+      "Go"
+    ],
+    "frameworks": [
+      "React"
+    ],
+    "infrastructure": [
+      "PostgreSQL",
+      "AWS"
+    ],
+    "ml": [
+      "PyTorch"
+    ],
+    "tools": [
+      "Git",
+      "Docker"
+    ]
+  },
+  "preferences": {
+    "summary": "Two or three sentences on what would make a job the right one",
+    "company_stage": [
+      "seed",
+      "series a"
+    ],
+    "must_haves": [],
+    "dealbreakers": []
+  },
   "targets": {
     "roles": [
-      "software engineer", "software developer", "swe", "sde", "backend", "full stack", "fullstack",
-      "infrastructure", "platform engineer", "ml engineer", "machine learning engineer", "ai engineer",
-      "research engineer", "founding engineer", "product engineer", "forward deployed",
-      "member of technical staff", "systems engineer", "data engineer"
+      "software engineer",
+      "software developer",
+      "swe",
+      "sde",
+      "backend",
+      "full stack",
+      "fullstack",
+      "infrastructure",
+      "platform engineer",
+      "ml engineer",
+      "machine learning engineer",
+      "ai engineer",
+      "research engineer",
+      "founding engineer",
+      "product engineer",
+      "forward deployed",
+      "member of technical staff",
+      "systems engineer",
+      "data engineer"
     ],
-    "levels": ["new_grad"],
-    "locations": ["San Francisco", "SF", "Bay Area", "Palo Alto", "Mountain View", "New York", "NYC", "Remote"],
+    "levels": [
+      "new_grad"
+    ],
+    "locations": [
+      "San Francisco",
+      "SF",
+      "Bay Area",
+      "Palo Alto",
+      "Mountain View",
+      "New York",
+      "NYC",
+      "Remote"
+    ],
     "remote_ok": true,
-    "interests": ["agents", "inference", "developer tools", "llm"],
-    "skills": ["Python", "TypeScript", "Go", "PostgreSQL", "AWS"],
+    "interests": [
+      "agents",
+      "inference",
+      "developer tools",
+      "llm"
+    ],
+    "skills": [
+      "Python",
+      "TypeScript",
+      "Go",
+      "PostgreSQL",
+      "AWS"
+    ],
+    "companies": [],
+    "investor_tiers": {},
+    "stages": [
+      "pre seed",
+      "seed",
+      "series a"
+    ],
     "max_team_size": 1000,
     "min_score": 55
   },
   "exclude": {
-    "title": ["senior", "sr", "staff", "principal", "lead", "manager", "director", "head", "vp", "phd"],
+    "title": [
+      "senior",
+      "sr",
+      "staff",
+      "principal",
+      "lead",
+      "manager",
+      "director",
+      "head",
+      "vp",
+      "phd"
+    ],
     "companies": [],
     "keywords": []
   },
@@ -31,10 +174,26 @@
     "tagline": "one line that would make a recruiter open the email",
     "intro": "Who you are in one sentence",
     "proof": [
-      {"text": "One concrete thing you built, with a number", "tags": ["backend", "infrastructure", "go"]},
-      {"text": "A second one for a different kind of role", "tags": ["ml", "inference", "agents"]}
+      {
+        "text": "One concrete thing you built, with a number",
+        "tags": [
+          "backend",
+          "infrastructure",
+          "go"
+        ]
+      },
+      {
+        "text": "A second one for a different kind of role",
+        "tags": [
+          "ml",
+          "inference",
+          "agents"
+        ]
+      }
     ],
     "link": "https://example.com",
     "ask": "Is the role still open, and would a 15-minute call make sense?"
-  }
+  },
+  "answers": [],
+  "sources": []
 }

@@ -27,11 +27,16 @@ Scanning is free: no keys, no credits.
      at or above the profile's `min_score`.
 
 3. **Read the shortlist.** `seek jobs --status new --since 1 --json` for today's, or
-   `seek jobs --status new --limit 40 --json` for everything unreviewed. Each row has a
-   score, the reasons behind it, and how many contacts are already known.
+   `seek jobs --status new --limit 40 --json` for everything unreviewed. The list is by
+   company, best company first: each entry has the company's `score` (its best role), `why`
+   (who backs it, with each investor's tier, its stage and how hard it is hiring) and its
+   `roles`, each with a score, the reasons behind it, and how many contacts are already known.
+   A company shows its best three roles; `more_roles` counts the rest, and
+   `seek jobs --company "<name>"` lists them all. `--flat` gives one row per posting.
 
-   Rows found through a venture firm's board show the investor ("backed by ..."). Many of
-   those have no description yet, so their level is unknown until you open them.
+   Most of a score is the company: an S or A tier investor is worth more than a matching
+   title. Many postings found through a venture firm's board have no description yet, so
+   their level is unknown until you open them.
 
 4. **Judge the top of the list yourself.** The score is keyword matching; you are the
    backstop. For each candidate worth a closer look, `seek show <id>` prints the description.

@@ -1,0 +1,713 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<!--__POLICY__-->
+<title>seek</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --plane: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
+  --line: rgba(11,11,11,0.10); --line-strong: #c2c2c2; --wash: rgba(11,11,11,0.04);
+  --accent: #257de0; --accent-ink: #1b64be; --accent-soft: #cce3fd; --accent-soft-ink: #0e3d7e;
+  --good: #0aac23; --warning: #fbb315; --critical: #dc3c3d; --good-ink: #006c10;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --plane: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+    --line: rgba(255,255,255,0.10); --line-strong: #474747; --wash: rgba(255,255,255,0.06);
+    --accent: #338ced; --accent-ink: #84b9f3; --accent-soft: #0e3d7e; --accent-soft-ink: #cce3fd;
+    --good-ink: #53c556;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--plane); color: var(--ink);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+a { color: var(--accent-ink); text-decoration: none; }
+a:hover { text-decoration: underline; }
+code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9em; }
+code { background: var(--wash); padding: 1px 5px; border-radius: 4px; white-space: nowrap; }
+h1, h2, h3, p { margin: 0; }
+h2 { font-size: 17px; font-weight: 600; }
+h3 { font-size: 13px; font-weight: 600; color: var(--ink-2); text-transform: none; }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+
+header.top { position: sticky; top: 0; z-index: 5; background: var(--surface); border-bottom: 1px solid var(--line); }
+.bar { display: flex; align-items: center; gap: 20px; min-height: 54px; flex-wrap: wrap; }
+.brand { font-weight: 700; font-size: 18px; letter-spacing: -0.01em; }
+nav { display: flex; gap: 2px; flex-wrap: wrap; }
+nav button { all: unset; cursor: pointer; padding: 6px 12px; border-radius: 8px; color: var(--ink-2); font-weight: 500; }
+nav button:hover { background: var(--wash); color: var(--ink); }
+nav button[aria-current="page"] { background: var(--wash); color: var(--ink); }
+nav button:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible, summary:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px; }
+nav .n { margin-left: 6px; font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.meta { margin-left: auto; font-size: 13px; color: var(--ink-2); display: flex; align-items: center; gap: 10px; }
+
+main.wrap { padding-top: 24px; padding-bottom: 80px; }
+.banner { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px;
+  margin-bottom: 20px; color: var(--ink-2); font-size: 14px; }
+section { margin-bottom: 32px; }
+.sec-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+.sec-head .count { color: var(--ink-2); font-size: 13px; }
+.sec-head .spacer { flex: 1; }
+.empty { color: var(--ink-2); padding: 14px 16px; background: var(--surface); border: 1px dashed var(--line-strong); border-radius: 10px; }
+
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.tile { all: unset; cursor: pointer; display: block; background: var(--surface); border: 1px solid var(--line);
+  border-radius: 10px; padding: 14px 16px; }
+.tile:hover { border-color: var(--line-strong); }
+.tile .label { font-size: 13px; color: var(--ink-2); }
+.tile .value { font-size: 30px; font-weight: 600; line-height: 1.2; letter-spacing: -0.01em; }
+.tile .sub { font-size: 12px; color: var(--ink-2); }
+
+.list { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.row { padding: 14px 16px; border-top: 1px solid var(--line); }
+.row:first-child { border-top: 0; }
+.row-head { display: flex; gap: 12px; align-items: flex-start; }
+.row-main { flex: 1; min-width: 0; }
+.title { font-weight: 600; overflow-wrap: anywhere; }
+.title .at { font-weight: 400; color: var(--ink-2); }
+.sub { color: var(--ink-2); font-size: 13.5px; overflow-wrap: anywhere; }
+.why { font-size: 13.5px; margin-top: 4px; overflow-wrap: anywhere; }
+.why b { font-weight: 600; }
+.actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
+.score { flex: none; min-width: 38px; text-align: center; padding: 3px 0; border-radius: 6px; font-weight: 600;
+  font-size: 13.5px; font-variant-numeric: tabular-nums; background: var(--wash); color: var(--ink); }
+.score.strong { background: var(--accent-soft); color: var(--accent-soft-ink); }
+.id { color: var(--ink-2); font-size: 12.5px; }
+.company .name { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.company .name .at { font-size: 13.5px; font-weight: 400; color: var(--ink-2); }
+.roles { margin: 10px 0 0 50px; border-left: 2px solid var(--line); }
+.role { padding: 8px 0 8px 14px; border-top: 1px solid var(--line); }
+.role:first-child { border-top: 0; }
+.roles-more { margin: 6px 0 0 50px; }
+
+button.btn, select, input[type="search"], input[type="number"], input[type="text"] {
+  font: inherit; font-size: 13.5px; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--line-strong); border-radius: 7px; padding: 5px 10px; }
+button.btn { cursor: pointer; white-space: nowrap; }
+button.btn:hover { background: var(--wash); }
+button.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.btn.primary:hover { filter: brightness(0.94); }
+button.btn.quiet { border-color: transparent; color: var(--accent-ink); padding: 5px 6px; }
+button.btn[disabled] { opacity: 0.5; cursor: default; }
+select { padding-right: 6px; }
+
+.pill { display: inline-block; font-size: 12px; font-weight: 500; padding: 1px 8px; border-radius: 999px;
+  border: 1px solid var(--line-strong); color: var(--ink); white-space: nowrap; }
+.pill.late { border-color: var(--critical); }
+.conf { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--ink-2); white-space: nowrap; }
+.dot { width: 14px; height: 14px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 10px;
+  font-weight: 700; line-height: 1; color: #fff; }
+.dot.good { background: var(--good); } .dot.warning { background: var(--warning); color: #0b0b0b; }
+.dot.critical { background: var(--critical); } .dot.none { background: var(--line-strong); }
+
+.people { margin-top: 10px; border-top: 1px dashed var(--line); padding-top: 8px; display: grid; gap: 8px; }
+.person { display: flex; gap: 10px; align-items: flex-start; flex-wrap: wrap; }
+.person .who { flex: 1 1 260px; min-width: 0; }
+.person .name { font-weight: 600; }
+.notes { margin-top: 8px; font-size: 13.5px; white-space: pre-wrap; color: var(--ink-2); }
+details.draft { margin-top: 8px; }
+details.draft summary { cursor: pointer; color: var(--accent-ink); font-size: 13.5px; width: fit-content; }
+.draft-box { margin-top: 8px; border: 1px solid var(--line); border-radius: 8px; padding: 12px; background: var(--plane); }
+.draft-box .subject { font-weight: 600; margin-bottom: 8px; overflow-wrap: anywhere; }
+.draft-box pre { margin: 0 0 10px; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 14px; }
+.draft-box label { display: block; font-size: 12.5px; color: var(--ink-2); margin-bottom: 3px; }
+.draft-box input[type="text"], .draft-box textarea { width: 100%; font: inherit; font-size: 14px; color: var(--ink);
+  background: var(--surface); border: 1px solid var(--line-strong); border-radius: 7px; padding: 7px 10px; margin-bottom: 10px; }
+.draft-box textarea { min-height: 220px; resize: vertical; line-height: 1.5; }
+.draft-box .hint { font-size: 12.5px; color: var(--ink-2); margin-top: 8px; }
+.mail { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--line);
+  border-radius: 10px; padding: 10px 14px; margin-bottom: 14px; font-size: 14px; }
+.mail .grow { flex: 1 1 280px; }
+
+.toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+.toolbar input[type="search"] { flex: 1 1 260px; padding: 7px 10px; }
+.toolbar input[type="number"] { width: 72px; }
+.toolbar label { font-size: 13.5px; color: var(--ink-2); display: flex; align-items: center; gap: 6px; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { all: unset; cursor: pointer; font-size: 13px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line-strong); }
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.more { display: block; margin: 12px auto 0; }
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
+.meter { height: 8px; border-radius: 999px; background: var(--accent-soft); overflow: hidden; margin: 8px 0 6px; }
+.meter > div { height: 100%; background: var(--accent); border-radius: 999px; }
+.findings { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.findings .ask { color: var(--ink-2); font-size: 13.5px; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+.entry { padding: 12px 0; border-top: 1px solid var(--line); }
+.entry:first-of-type { border-top: 0; padding-top: 4px; }
+.entry ul { margin: 6px 0 0; padding-left: 18px; }
+.entry li { margin-bottom: 4px; }
+.tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.tag { font-size: 12.5px; padding: 1px 8px; border-radius: 6px; background: var(--wash); }
+dl.facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 8px 0 0; font-size: 14px; }
+dl.facts dt { color: var(--ink-2); } dl.facts dd { margin: 0; overflow-wrap: anywhere; }
+
+#toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ink); color: var(--surface);
+  padding: 9px 16px; border-radius: 8px; font-size: 14px; max-width: min(560px, 90vw); opacity: 0; pointer-events: none;
+  transition: opacity 0.15s; }
+#toast.show { opacity: 1; }
+#toast.bad { background: var(--critical); color: #fff; }
+@media (max-width: 640px) {
+  .row-head { flex-wrap: wrap; } .actions { justify-content: flex-start; width: 100%; }
+  .roles, .roles-more { margin-left: 0; }
+  .meta { margin-left: 0; width: 100%; padding-bottom: 8px; }
+}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap bar">
+  <div class="brand">seek</div>
+  <nav id="tabs" aria-label="Sections"></nav>
+  <div class="meta" id="meta"></div>
+</div></header>
+<main class="wrap" id="view"></main>
+<div id="toast" role="status" aria-live="polite"></div>
+<noscript><p style="padding:20px">This page needs JavaScript to show your data.</p></noscript>
+<script nonce="__NONCE__">
+"use strict";
+/* Every string in BOOT that came from a job posting is untrusted. This script builds elements
+   with h(), which sets text through text nodes and accepts only http(s) links. Nothing here
+   assigns innerHTML or builds markup from data; keep it that way. */
+const BOOT = /*__BOOT__*/null;
+let S = BOOT.state;
+const LIVE = !!BOOT.live;
+const TABS = [["today", "Today"], ["pipeline", "Pipeline"], ["outreach", "Outreach"], ["matches", "Matches"], ["profile", "Profile"]];
+const STATUS_NAME = { new: "Not reviewed", shortlisted: "Shortlisted", reached: "Reached out", applied: "Applied",
+  interviewing: "Interviewing", offer: "Offer", rejected: "Rejected", skipped: "Skipped" };
+const GROUP_ORDER = ["offer", "interviewing", "applied", "reached", "shortlisted", "new", "rejected", "skipped"];
+const OUTCOME_NAME = { drafted: "Draft", sent: "Sent", replied: "Replied", bounced: "Bounced", no_reply: "No reply" };
+const view = { tab: "today", q: "", minScore: S.min_score, shown: 30, outreach: "all",
+  edits: new Map(),      /* outreach id -> { subject, body } typed but not saved */
+  openDrafts: new Set(), /* outreach ids whose draft is unfolded */
+  openCompanies: new Set() /* companies whose every role is shown */ };
+
+function safeUrl(value) {
+  try {
+    const url = new URL(String(value));
+    return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
+  } catch (err) { return null; }
+}
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs || {})) {
+    if (value == null || value === false) continue;
+    if (key === "class") el.className = value;
+    else if (key === "on") for (const [name, fn] of Object.entries(value)) el.addEventListener(name, fn);
+    else if (key === "href") {
+      const url = safeUrl(value);
+      if (url) { el.setAttribute("href", url); el.setAttribute("target", "_blank"); el.setAttribute("rel", "noopener noreferrer"); }
+    } else if (key === "value") el.value = value;
+    else el.setAttribute(key, value === true ? "" : String(value));
+  }
+  for (const kid of kids.flat(Infinity)) {
+    if (kid == null || kid === false || kid === "") continue;
+    el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+  }
+  return el;
+}
+const num = (n) => Number(n || 0).toLocaleString();
+function day(iso) {
+  if (!iso) return "";
+  const date = iso.length === 10 ? new Date(iso + "T12:00:00") : new Date(iso);
+  return isNaN(date) ? String(iso) : date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+function when(iso) {
+  if (!iso) return "never";
+  const date = new Date(iso);
+  return isNaN(date) ? String(iso) : date.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+}
+function join(parts, sep) { return parts.filter(Boolean).join(sep || " · "); }
+function month(value) {
+  const match = /^(\d{4})-(\d{2})$/.exec(value || "");
+  if (!match) return value || "";
+  return new Date(Number(match[1]), Number(match[2]) - 1, 1).toLocaleDateString(undefined, { month: "short", year: "numeric" });
+}
+const SOURCE_NAME = { yc: "YC", vc: "an investor's board", hn: "Hacker News", simplify: "a new-grad list", greenhouse: "Greenhouse",
+  lever: "Lever", ashby: "Ashby", workable: "Workable", linkedin: "LinkedIn", web: "the web", manual: "added by hand" };
+const plain = (value) => String(value).replace(/_/g, " ");
+
+let toastTimer = 0;
+function toast(message, bad) {
+  const el = document.getElementById("toast");
+  el.textContent = message;
+  el.className = "show" + (bad ? " bad" : "");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.className = ""; }, bad ? 6000 : 2600);
+}
+async function copy(text, label) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch (err) {
+    const area = h("textarea", { style: "position:fixed;opacity:0" });
+    area.value = text;
+    document.body.append(area);
+    area.select();
+    document.execCommand("copy");
+    area.remove();
+  }
+  toast((label || "Text") + " copied.");
+}
+function button(label, onClick, kind, title) {
+  return h("button", { class: "btn" + (kind ? " " + kind : ""), type: "button", title, on: { click: onClick } }, label);
+}
+function copyButton(label, text, what) { return button(label, () => copy(text, what), "quiet"); }
+
+let busy = false;
+async function act(action, confirmText, done) {
+  if (!LIVE || busy) return;
+  if (confirmText && !window.confirm(confirmText)) return;
+  busy = true;
+  if (action.kind === "send") toast("Sending…");
+  try {
+    const response = await fetch("/api/action", { method: "POST",
+      headers: { "Content-Type": "application/json", "X-Seek-Token": BOOT.token }, body: JSON.stringify(action) });
+    const data = await response.json();
+    if (!data.ok) throw new Error(data.error || "The change was not saved.");
+    if (data.go && safeUrl(data.go)) { window.location.assign(data.go); return; }
+    S = data.state;
+    if (done) done();
+    render();
+    toast(data.message);
+  } catch (err) {
+    toast(err.message || "The change was not saved.", true);
+  } finally {
+    busy = false;
+  }
+}
+let lastRefresh = Date.now();
+async function refresh(quiet) {
+  if (!LIVE) return;
+  try {
+    const data = await (await fetch("/api/state")).json();
+    if (!data.ok) throw new Error(data.error);
+    S = data.state;
+    lastRefresh = Date.now();
+    render();
+    if (!quiet) toast("Up to date.");
+  } catch (err) {
+    if (!quiet) toast("Could not reach seek. Is `seek ui` still running?", true);
+  }
+}
+
+/* ---- shared pieces ---- */
+function outreachFor(jobId, personId) {
+  return S.outreach.find((o) => o.job_id === jobId && o.person_id === personId) || null;
+}
+function isDue(o) { return o.status === "sent" && o.follow_up_on && o.follow_up_on <= S.today; }
+function confidence(status, label) {
+  const kind = status === "verified" || status === "published" ? "good" : status === "invalid" ? "critical" : status ? "warning" : "none";
+  const glyph = { good: "✓", warning: "?", critical: "✕", none: "" }[kind];
+  return h("span", { class: "conf", title: "How sure this address is" }, h("span", { class: "dot " + kind, "aria-hidden": "true" }, glyph), label);
+}
+function address(email, status, label) {
+  if (!email) return h("span", { class: "sub" }, "no address yet");
+  return h("span", null, h("span", { class: "mono" }, email), " ", confidence(status, label), " ",
+    copyButton("Copy", email, "Address"));
+}
+function scoreBadge(score) {
+  return h("span", { class: "score" + (score >= 75 ? " strong" : ""), title: "Match score out of 100" }, score);
+}
+function jobMeta(job) {
+  const backers = job.investors || [];
+  const sources = [job.source].concat(job.other_sources || []).map((name) => SOURCE_NAME[name] || name);
+  return join([
+    job.location || "location not given",
+    job.posted && job.posted !== "age unknown" ? "posted " + job.posted : null,
+    job.salary, job.equity ? "equity " + job.equity : null,
+    job.yc_batch ? "YC " + job.yc_batch : null,
+    job.team_size ? "team of " + num(job.team_size) : null,
+    job.stage,
+    backers.length ? "backed by " + backers.slice(0, 2).join(", ") + (backers.length > 2 ? " +" + (backers.length - 2) : "") : null,
+    "via " + sources.join(", "),
+  ]);
+}
+function jobTitle(job) {
+  return h("div", { class: "title" },
+    safeUrl(job.url) ? h("a", { href: job.url }, job.title) : job.title,
+    h("span", { class: "at" }, " at "), job.company, " ",
+    h("span", { class: "id mono" }, "#" + job.id),
+    job.active ? null : [" ", h("span", { class: "pill" }, "closed")]);
+}
+function statusControl(job) {
+  if (!LIVE) return h("span", { class: "pill" }, STATUS_NAME[job.status] || job.status);
+  const select = h("select", { "aria-label": "Status of " + job.title + " at " + job.company,
+    on: { change: () => act({ kind: "status", job: job.id, status: select.value }) } },
+    S.statuses.map((s) => h("option", { value: s, selected: s === job.status }, STATUS_NAME[s] || s)));
+  select.value = job.status;
+  return select;
+}
+const ADDRESS_WARNING = {
+  accept_all: "This address follows the company's pattern, but the domain accepts any address, so it may not exist.",
+  guess: "This address is a guess from the company's pattern and may bounce.",
+  unknown: "This address is unconfirmed and may bounce.",
+};
+function folding(o, summary, box) {
+  const details = h("details", { class: "draft", open: view.openDrafts.has(o.id) }, h("summary", null, summary), box);
+  details.addEventListener("toggle", () => { if (details.open) view.openDrafts.add(o.id); else view.openDrafts.delete(o.id); });
+  return details;
+}
+function draftBlock(o) {
+  if (!o || !o.body) return null;
+  const copies = (subject, body) => [
+    o.email ? copyButton("Copy address", o.email, "Address") : null,
+    copyButton("Copy subject", subject(), "Subject"), copyButton("Copy message", body(), "Message")];
+  if (!LIVE || o.status !== "drafted" || !o.job_id) {
+    return folding(o, o.status === "drafted" ? "Read the draft" : "What was written", h("div", { class: "draft-box" },
+      h("div", { class: "subject" }, o.subject || "(no subject)"), h("pre", null, o.body),
+      h("div", { class: "actions", style: "justify-content:flex-start" }, copies(() => o.subject || "", () => o.body))));
+  }
+  const kept = view.edits.get(o.id) || {};
+  const subject = h("input", { type: "text", id: "subject-" + o.id, value: kept.subject != null ? kept.subject : (o.subject || "") });
+  const body = h("textarea", { id: "body-" + o.id, spellcheck: "true" });
+  body.value = kept.body != null ? kept.body : o.body;
+  const changed = () => subject.value !== (o.subject || "") || body.value !== o.body;
+  const remember = () => { if (changed()) view.edits.set(o.id, { subject: subject.value, body: body.value }); else view.edits.delete(o.id); };
+  subject.addEventListener("input", remember);
+  body.addEventListener("input", remember);
+  const text = () => ({ job: o.job_id, person: o.person_id, subject: subject.value, body: body.value });
+  const forget = () => { view.edits.delete(o.id); };
+  const mail = S.mail || {};
+  let sendButton = null, hint;
+  if (!mail.linked) hint = mail.configured ? "Connect Gmail above to send from here, or copy it into your own mail."
+    : "Copy it into your own mail, then press \u201cI sent it\u201d.";
+  else if (!o.email) hint = "There is no address for this person, so it cannot be sent from here.";
+  else if (o.email_status === "invalid") hint = "This address is marked invalid, so it cannot be sent from here.";
+  else {
+    hint = "Sends exactly this text from " + (mail.address || "your Gmail") + " to " + o.email + ".";
+    sendButton = button("Send from Gmail", () => act(Object.assign({ kind: "send", to: o.email }, text()),
+      ["Send this to " + o.email + (mail.address ? " from " + mail.address : "") + "?",
+        ADDRESS_WARNING[o.email_status] || "", "It cannot be unsent."].filter(Boolean).join("\n\n"), forget), "primary");
+  }
+  return folding(o, "Read and edit the draft", h("div", { class: "draft-box" },
+    h("label", { for: "subject-" + o.id }, "Subject"), subject,
+    h("label", { for: "body-" + o.id }, "Message"), body,
+    h("div", { class: "actions", style: "justify-content:flex-start" }, sendButton,
+      button("Save draft", () => act(Object.assign({ kind: "draft" }, text()), null, forget)),
+      copies(() => subject.value, () => body.value)),
+    h("div", { class: "hint" }, hint)));
+}
+function mailStrip() {
+  const mail = S.mail;
+  if (!LIVE || !mail) return null;
+  if (!mail.configured) {
+    return h("div", { class: "mail" }, h("span", { class: "grow sub" },
+      "To send drafts from this page with your Gmail, add a Google client to ", h("code", null, ".env"),
+      " (README, \u201cSending from the page\u201d) and restart. Until then, copy a draft into your own mail."));
+  }
+  if (!mail.linked) {
+    return h("div", { class: "mail" }, h("span", { class: "grow" }, "Gmail is not connected. Connecting lets this page send a draft when you press Send; it cannot read your mail."),
+      button("Connect Gmail", () => act({ kind: "gmail_link" }), "primary"));
+  }
+  return h("div", { class: "mail" }, h("span", { class: "grow" }, "Sending as ", h("b", null, mail.address || "your Gmail account"),
+    h("span", { class: "sub" }, " · " + num(mail.sent_today) + " of " + num(mail.daily_cap) + " sent in the last 24 hours")),
+    button("Disconnect", () => act({ kind: "gmail_unlink" }, "Disconnect Gmail? Drafts stay; sending from this page stops.")));
+}
+/* What can be recorded about one person and one posting. `o` is the outreach row, if any. */
+function outreachActions(jobId, personId, o, name, hasAddress) {
+  if (!LIVE || !jobId) return null;
+  const send = (status, channel, sure) => act({ kind: "outreach", job: jobId, person: personId, status, channel }, sure);
+  if (!o || o.status === "drafted") {
+    const channel = h("select", { "aria-label": "How you sent it" },
+      S.channels.map((c) => h("option", { value: c }, c === "x" ? "X" : c === "linkedin" ? "LinkedIn" : c[0].toUpperCase() + c.slice(1))));
+    channel.value = (o && o.channel) || (hasAddress ? "email" : "linkedin");
+    const canSendHere = S.mail && S.mail.linked && o && o.body && o.email && o.email_status !== "invalid";
+    const review = canSendHere ? button("Review and send", () => {
+      view.openDrafts.add(o.id);
+      render();
+      const box = document.getElementById("body-" + o.id);
+      if (box) { box.scrollIntoView({ block: "center" }); box.focus(); }
+    }, "primary", "Open the draft; nothing is sent until you press Send there") : null;
+    return [review, channel, button(canSendHere ? "I sent it myself" : "I sent it", () => send("sent", channel.value),
+      canSendHere ? "" : "primary", "Record that you sent this yourself, outside this page")];
+  }
+  if (o.status === "sent") {
+    return [button("Replied", () => send("replied", o.channel), "primary"), button("No reply", () => send("no_reply", o.channel)),
+      button("Bounced", () => send("bounced", o.channel,
+        "Mark the message to " + name + " as bounced? Their address will be marked invalid."))];
+  }
+  const change = h("select", { "aria-label": "Correct what happened", on: { change: () => { if (change.value) send(change.value, o.channel); } } },
+    h("option", { value: "" }, "Correct…"),
+    ["sent", "replied", "no_reply"].filter((s) => s !== o.status).map((s) => h("option", { value: s }, OUTCOME_NAME[s])));
+  return [change];
+}
+function outreachState(o) {
+  if (!o) return null;
+  const bits = [OUTCOME_NAME[o.status] || o.status, o.channel === "email" ? null : "by " + o.channel, day(o.updated_at),
+    o.sent_via === "gmail" && o.status !== "drafted" ? "sent from here" : null];
+  return h("span", { class: "sub" }, h("span", { class: "pill" + (isDue(o) ? " late" : "") }, join(bits, " · ")),
+    o.status === "sent" && o.follow_up_on ? " follow up " + (isDue(o) ? "was due " : "") + day(o.follow_up_on) : null);
+}
+function personRow(job, person) {
+  const o = outreachFor(job.id, person.id);
+  return h("div", { class: "person" },
+    h("div", { class: "who" },
+      h("div", null, safeUrl(person.linkedin_url) ? h("a", { href: person.linkedin_url, class: "name" }, person.full_name)
+        : h("span", { class: "name" }, person.full_name),
+        h("span", { class: "sub" }, " " + (person.title || (person.role === "team" ? "" : plain(person.role))))),
+      h("div", null, address(person.email, person.email_status, person.status_label), " ", outreachState(o)),
+      draftBlock(o)),
+    h("div", { class: "actions" }, outreachActions(job.id, person.id, o, person.full_name, !!person.email)));
+}
+function jobRow(job, mode) {
+  const actions = statusControl(job);
+  const main = h("div", { class: "row-main" }, jobTitle(job), h("div", { class: "sub" }, jobMeta(job)),
+    job.one_liner ? h("div", { class: "sub" }, job.one_liner) : null,
+    (job.reasons || []).length ? h("div", { class: "why" }, h("b", null, "Why it matched: "), job.reasons.join("; ")) : null);
+  const row = h("div", { class: "row" }, h("div", { class: "row-head" }, scoreBadge(job.score), main, h("div", { class: "actions" }, actions)));
+  if (mode === "pipeline") {
+    const people = job.people || [];
+    row.append(h("div", { class: "people" }, people.length ? people.map((p) => personRow(job, p))
+      : h("div", { class: "sub" }, "No contacts yet. Find them with ", h("code", null, "seek reach " + job.id), " ",
+          copyButton("Copy", "seek reach " + job.id, "Command"))));
+    if (job.notes) row.append(h("div", { class: "notes" }, job.notes));
+    if (LIVE) {
+      const note = h("input", { type: "text", placeholder: "Add a note", "aria-label": "Note for " + job.title, style: "flex:1 1 220px" });
+      const save = () => { if (note.value.trim()) act({ kind: "status", job: job.id, status: job.status, note: note.value }); };
+      note.addEventListener("keydown", (event) => { if (event.key === "Enter") save(); });
+      row.append(h("div", { class: "actions", style: "justify-content:flex-start;margin-top:8px" }, note, button("Save note", save)));
+    }
+  }
+  return row;
+}
+/* Matches are shown by company: what makes the company worth a look once, then its roles. */
+function groupByCompany(jobs) {
+  const groups = new Map();
+  for (const job of jobs) {
+    let group = groups.get(job.company);
+    if (!group) {
+      group = { company: job.company, score: job.score, one_liner: job.one_liner, team_size: job.team_size,
+        why: job.company_reasons || [], roles: [] };
+      groups.set(job.company, group);
+    }
+    group.roles.push(job);
+  }
+  return [...groups.values()];
+}
+function roleRow(job) {
+  const about = new Set(job.company_reasons || []);
+  const why = (job.reasons || []).filter((reason) => !about.has(reason));
+  const sources = [job.source].concat(job.other_sources || []).map((name) => SOURCE_NAME[name] || name);
+  const main = h("div", { class: "row-main" },
+    h("div", { class: "title" }, safeUrl(job.url) ? h("a", { href: job.url }, job.title) : job.title, " ",
+      h("span", { class: "id mono" }, "#" + job.id)),
+    h("div", { class: "sub" }, join([job.location || "location not given",
+      job.posted && job.posted !== "age unknown" ? "posted " + job.posted : null,
+      job.salary, job.equity ? "equity " + job.equity : null, "via " + sources.join(", ")])),
+    why.length ? h("div", { class: "sub" }, why.join("; ")) : null);
+  return h("div", { class: "role" }, h("div", { class: "row-head" }, scoreBadge(job.score), main,
+    h("div", { class: "actions" }, LIVE ? [
+      button("Shortlist", () => act({ kind: "status", job: job.id, status: "shortlisted" }), "primary"),
+      button("Applied", () => act({ kind: "status", job: job.id, status: "applied" })),
+      button("Skip", () => act({ kind: "status", job: job.id, status: "skipped" }))] : null)));
+}
+function companyRow(group, fold, redraw) {
+  const open = view.openCompanies.has(group.company);
+  const roles = open ? group.roles : group.roles.slice(0, fold);
+  const hidden = group.roles.length - roles.length;
+  const toggle = () => {
+    if (open) view.openCompanies.delete(group.company); else view.openCompanies.add(group.company);
+    (redraw || render)();
+  };
+  const count = group.roles.length + (group.roles.length === 1 ? " role" : " roles");
+  return h("div", { class: "row company" },
+    h("div", { class: "row-head" }, scoreBadge(group.score), h("div", { class: "row-main" },
+      h("div", { class: "name" }, group.company, h("span", { class: "at" }, " · " + join([count,
+        group.team_size ? "team of " + num(group.team_size) : null]))),
+      group.one_liner ? h("div", { class: "sub" }, group.one_liner) : null,
+      group.why.length ? h("div", { class: "why" }, group.why.join(" · ")) : null)),
+    h("div", { class: "roles" }, roles.map(roleRow)),
+    hidden > 0 ? h("div", { class: "roles-more" }, button("Show " + hidden + " more " + (hidden === 1 ? "role" : "roles"), toggle, "quiet"))
+      : open && group.roles.length > fold ? h("div", { class: "roles-more" }, button("Show fewer", toggle, "quiet")) : null);
+}
+function outreachRow(o) {
+  const head = h("div", { class: "row-main" },
+    h("div", { class: "title" }, safeUrl(o.linkedin_url) ? h("a", { href: o.linkedin_url }, o.full_name) : o.full_name,
+      h("span", { class: "at" }, " " + join([o.person_title, o.company], ", "))),
+    h("div", { class: "sub" }, "About ", safeUrl(o.job_url) ? h("a", { href: o.job_url }, o.job_title || "a posting") : (o.job_title || "no posting"),
+      o.job_id ? h("span", { class: "id mono" }, " #" + o.job_id) : null,
+      o.job_status ? " · posting is " + (STATUS_NAME[o.job_status] || o.job_status).toLowerCase() : null),
+    h("div", null, address(o.email, o.email_status, o.status_label), " ", outreachState(o)),
+    draftBlock(o));
+  return h("div", { class: "row" }, h("div", { class: "row-head" }, head,
+    h("div", { class: "actions" }, outreachActions(o.job_id, o.person_id, o, o.full_name, !!o.email))));
+}
+function section(title, count, body, extra) {
+  return h("section", null, h("div", { class: "sec-head" }, h("h2", null, title),
+    count == null ? null : h("span", { class: "count" }, count), h("span", { class: "spacer" }), extra), [body].flat());
+}
+function list(rows, emptyText) {
+  return rows.length ? h("div", { class: "list" }, rows) : h("div", { class: "empty" }, emptyText);
+}
+function go(tab) { view.tab = tab; history.replaceState(null, "", "#" + tab); render(); window.scrollTo(0, 0); }
+
+/* ---- tabs ---- */
+function tabToday() {
+  const inPipeline = (status) => S.pipeline.filter((j) => j.status === status).length;
+  const tile = (label, value, tab, sub) => h("button", { class: "tile", type: "button", on: { click: () => go(tab) } },
+    h("div", { class: "label" }, label), h("div", { class: "value" }, num(value)), sub ? h("div", { class: "sub" }, sub) : null);
+  const tiles = h("div", { class: "tiles" },
+    tile("Matches to review", S.matches_total, "matches", "score " + S.min_score + " and up"),
+    tile("Shortlisted", inPipeline("shortlisted"), "pipeline"),
+    tile("Reached out", inPipeline("reached"), "pipeline"),
+    tile("Applied", inPipeline("applied"), "pipeline"),
+    tile("Interviewing", inPipeline("interviewing"), "pipeline"),
+    tile("Offers", inPipeline("offer"), "pipeline"));
+
+  const due = S.outreach.filter(isDue);
+  const drafts = S.outreach.filter((o) => o.status === "drafted" && o.body);
+  const bare = S.pipeline.filter((j) => j.status === "shortlisted" && !(j.people || []).length);
+  const out = [h("section", null, tiles)];
+  if (!due.length && !drafts.length && !bare.length) {
+    out.push(section("Waiting on you", null, h("div", { class: "empty" },
+      "Nothing is waiting on you. Shortlist a match and run ", h("code", null, "seek reach <id>"), " to find who to write to.")));
+  }
+  if (due.length) out.push(section("Follow-ups due", due.length, list(due.map(outreachRow))));
+  if (drafts.length) out.push(section("Drafts ready to send", drafts.length, [mailStrip(), list(drafts.slice(0, 8).map(outreachRow))],
+    drafts.length > 8 ? button("All " + drafts.length, () => { view.outreach = "drafted"; go("outreach"); }, "quiet") : null));
+  if (bare.length) out.push(section("Shortlisted, nobody to write to yet", bare.length, list(bare.map((j) => jobRow(j, "pipeline")))));
+  out.push(section("Best new matches", null, list(groupByCompany(S.matches).slice(0, 5).map((g) => companyRow(g, 2)),
+    "No new matches. Run `seek scan` to look again."),
+    S.matches_total > 5 ? button("All " + num(S.matches_total), () => go("matches"), "quiet") : null));
+  return out;
+}
+function tabPipeline() {
+  const groups = GROUP_ORDER.map((status) => [status, S.pipeline.filter((j) => j.status === status)]).filter(([, jobs]) => jobs.length);
+  if (!groups.length) {
+    return [h("div", { class: "empty" }, "Nothing in progress yet. Postings land here when you shortlist them, reach out or apply.")];
+  }
+  const label = { new: "Has a draft, not reviewed yet", skipped: "Skipped, with a draft" };
+  return groups.map(([status, jobs]) => section(label[status] || STATUS_NAME[status], jobs.length, list(jobs.map((j) => jobRow(j, "pipeline")))));
+}
+function tabOutreach() {
+  const kinds = ["all", "drafted", "sent", "replied", "no_reply", "bounced"];
+  const count = (kind) => kind === "all" ? S.outreach.length : S.outreach.filter((o) => o.status === kind).length;
+  const chips = h("div", { class: "chips", role: "group", "aria-label": "Filter by what happened" }, kinds.map((kind) =>
+    h("button", { class: "chip", type: "button", "aria-pressed": String(view.outreach === kind),
+      on: { click: () => { view.outreach = kind; render(); } } }, (kind === "all" ? "All" : OUTCOME_NAME[kind]) + " " + count(kind))));
+  const rows = S.outreach.filter((o) => view.outreach === "all" || o.status === view.outreach);
+  return [mailStrip(), h("div", { class: "toolbar" }, chips), list(rows.map(outreachRow), S.outreach.length
+    ? "Nothing with that outcome." : "No drafts or messages yet. `seek reach <id>` writes the first draft; you send it yourself.")];
+}
+function tabMatches() {
+  const holder = h("div");
+  const info = h("span", { class: "sub" });
+  const draw = () => {
+    const words = view.q.toLowerCase().split(/\s+/).filter(Boolean);
+    const found = S.matches.filter((job) => {
+      if (job.score < view.minScore) return false;
+      if (!words.length) return true;
+      const text = [job.title, job.company, job.location, job.one_liner, job.stage, job.source,
+        (job.reasons || []).join(" "), (job.investors || []).join(" ")].join(" ").toLowerCase();
+      return words.every((word) => text.includes(word));
+    });
+    const groups = groupByCompany(found);
+    info.textContent = num(groups.length) + (groups.length === 1 ? " company, " : " companies, ") + num(found.length) + " roles"
+      + (S.matches_total > S.matches.length ? ", from the best " + num(S.matches.length) + " of " + num(S.matches_total) : "");
+    holder.replaceChildren(list(groups.slice(0, view.shown).map((g) => companyRow(g, 3, draw)), "No match for that search."),
+      groups.length > view.shown ? h("button", { class: "btn more", type: "button", on: { click: () => { view.shown += 30; draw(); } } },
+        "Show " + Math.min(30, groups.length - view.shown) + " more companies") : "");
+  };
+  const search = h("input", { type: "search", placeholder: "Search title, company, city, investor…", "aria-label": "Search matches",
+    value: view.q, on: { input: () => { view.q = search.value; view.shown = 30; draw(); } } });
+  const floor = h("input", { type: "number", min: S.min_score, max: 100, step: 5, value: view.minScore,
+    on: { input: () => { view.minScore = Math.max(S.min_score, Number(floor.value) || S.min_score); view.shown = 30; draw(); } } });
+  draw();
+  return [h("div", { class: "toolbar" }, search, h("label", null, "Score at least", floor), info), holder];
+}
+function entry(head, sub, summary, highlights, tags) {
+  return h("div", { class: "entry" }, h("div", { class: "title" }, head), sub ? h("div", { class: "sub" }, sub) : null,
+    summary ? h("div", null, summary) : null,
+    (highlights || []).length ? h("ul", null, highlights.map((item) => h("li", null, typeof item === "string" ? item : item.text))) : null,
+    (tags || []).length ? h("div", { class: "tags" }, tags.map((t) => h("span", { class: "tag" }, t))) : null);
+}
+function facts(pairs) {
+  const rows = pairs.filter(([, value]) => value != null && value !== "" && !(Array.isArray(value) && !value.length));
+  return rows.length ? h("dl", { class: "facts" }, rows.map(([name, value]) =>
+    [h("dt", null, name), h("dd", null, Array.isArray(value) ? value.map(plain).join(", ") : value === true ? "yes" : value === false ? "no" : value)])) : null;
+}
+function card(title, body) { return body ? h("div", { class: "card" }, h("h3", null, title), body) : null; }
+function tabProfile() {
+  const p = S.profile || {};
+  const check = S.profile_check;
+  const span = (row) => join([month(row.start), month(row.end)], " to ");
+  const finding = (f) => h("li", null, h("div", null, f.message[0].toUpperCase() + f.message.slice(1)),
+    f.ask ? h("div", { class: "ask" }, "Ask: " + f.ask) : null);
+  const links = Object.entries(p.links || {}).filter(([, url]) => safeUrl(url));
+  const head = h("div", { class: "card" },
+    h("div", { style: "font-size:20px;font-weight:600" }, p.name || "No profile yet"),
+    h("div", { class: "sub" }, join([p.headline, p.location, p.graduation ? "graduating " + p.graduation : null,
+      p.start_date ? "can start " + p.start_date : null, p.work_authorization])),
+    links.length ? h("div", { class: "sub" }, links.map(([name, url], i) => [i ? " · " : "", h("a", { href: url }, name)])) : null,
+    h("div", { style: "margin-top:14px" }, h("b", null, check.complete + "% complete"),
+      h("span", { class: "sub" }, " · " + join([check.counts.experience + " roles", check.counts.projects + " projects",
+        check.counts.proof + " proof lines", "read from: " + (check.counts.sources.join(", ") || "nothing yet")]))),
+    h("div", { class: "meter", role: "img", "aria-label": "Profile " + check.complete + " percent complete" },
+      h("div", { style: "width:" + Math.max(0, Math.min(100, Number(check.complete) || 0)) + "%" })),
+    check.missing.length ? [h("h3", { style: "margin-top:12px" }, "Missing"), h("ul", { class: "findings" }, check.missing.map(finding))] : null,
+    check.thin.length ? [h("h3", { style: "margin-top:12px" }, "Could be stronger"), h("ul", { class: "findings" }, check.thin.map(finding))] : null,
+    h("div", { class: "sub", style: "margin-top:12px" }, "The profile is changed by the build-profile skill or ",
+      h("code", null, "seek profile answer"), ", from your documents and your own words. This page only shows it."));
+
+  const prefs = p.preferences || {}, targets = p.targets || {}, exclude = p.exclude || {}, pitch = p.pitch || {};
+  const want = card("What you are looking for", (prefs.summary || Object.keys(targets).length) ? [
+    prefs.summary ? h("div", { style: "margin-top:6px" }, prefs.summary) : null,
+    facts([["Must have", prefs.must_haves], ["Dealbreakers", prefs.dealbreakers], ["Company stage", prefs.company_stage],
+      ["Roles", targets.roles], ["Level", targets.levels], ["Where", targets.locations], ["Remote", targets.remote_ok],
+      ["Interests", targets.interests], ["Largest team", targets.max_team_size], ["Lowest score shown", targets.min_score],
+      ["Never these titles", exclude.title], ["Never these companies", exclude.companies], ["Never these words", exclude.keywords]])] : null);
+  const say = card("What a first note says", (pitch.intro || (pitch.proof || []).length) ? [
+    facts([["Tagline", pitch.tagline], ["Opening", pitch.intro], ["Closing question", pitch.ask], ["Link", pitch.link]]),
+    (pitch.proof || []).length ? h("div", { class: "entry" }, h("div", { class: "sub" }, "Proof lines, one is picked per posting"),
+      h("ul", null, pitch.proof.map((line) => h("li", null, typeof line === "string" ? line : line.text)))) : null] : null);
+  const work = card("Experience", (p.experience || []).length ? p.experience.map((row) =>
+    entry([row.title, h("span", { class: "at" }, " at "), row.company], join([span(row), row.location, row.kind ? plain(row.kind) : null]), row.summary, row.highlights)) : null);
+  const built = card("Projects", (p.projects || []).length ? p.projects.map((row) =>
+    entry(safeUrl(row.url) ? h("a", { href: row.url }, row.name) : row.name, span(row), row.summary, row.highlights, row.skills)) : null);
+  const school = card("Education", (p.education || []).length ? p.education.map((row) =>
+    entry(row.school, join([join([row.degree, row.field], ", "), span(row), row.gpa ? "GPA " + row.gpa : null]), null, row.details)) : null);
+  const skills = card("Skills", Object.keys(p.skills || {}).length ? facts(Object.entries(p.skills)) : null);
+  const said = card("In your words", (p.answers || []).length ? p.answers.map((row) =>
+    entry(row.question, row.on ? day(row.on) : null, row.answer)) : null);
+  const from = card("Where this came from", (p.sources || []).length ? facts(p.sources.map((row) =>
+    [row.kind, join([row.ref, row.read_on ? "read " + day(row.read_on) : null])])) : null);
+  return [h("section", null, head), h("section", null, h("div", { class: "grid2" }, want, say)),
+    h("section", null, h("div", { class: "grid2" }, work, built)),
+    h("section", null, h("div", { class: "grid2" }, school, skills, said, from))];
+}
+
+/* ---- frame ---- */
+function render() {
+  const counts = {
+    pipeline: S.pipeline.filter((j) => j.status !== "new" && j.status !== "skipped").length,
+    outreach: S.outreach.length, matches: S.matches_total, profile: S.profile_check.complete + "%" };
+  document.getElementById("tabs").replaceChildren(...TABS.map(([id, name]) =>
+    h("button", { type: "button", "aria-current": view.tab === id ? "page" : null, on: { click: () => go(id) } },
+      name, counts[id] != null ? h("span", { class: "n" }, typeof counts[id] === "number" ? num(counts[id]) : counts[id]) : null)));
+  document.getElementById("meta").replaceChildren(
+    h("span", null, "Last scan " + when(S.last_scan) + " · " + num(S.stored.open) + " open postings"),
+    LIVE ? button("Refresh", () => refresh(false)) : "");
+  const body = { today: tabToday, pipeline: tabPipeline, outreach: tabOutreach, matches: tabMatches, profile: tabProfile }[view.tab]();
+  const y = window.scrollY;
+  document.getElementById("view").replaceChildren(
+    LIVE ? "" : h("div", { class: "banner" }, "A snapshot from " + when(S.generated_at) + ". To change anything, run ",
+      h("code", null, "seek ui"), " and use the page it opens."),
+    ...body.flat(Infinity).filter(Boolean));
+  window.scrollTo(0, y);
+}
+const wanted = location.hash.slice(1);
+if (TABS.some(([id]) => id === wanted)) view.tab = wanted;
+window.addEventListener("focus", () => {
+  const typing = document.activeElement && ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName);
+  if (LIVE && !typing && Date.now() - lastRefresh > 15000) refresh(true);
+});
+render();
+</script>
+</body>
+</html>
