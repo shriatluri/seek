@@ -40,6 +40,11 @@ purpose; `seek show <id> --json` and `seek context <id>` carry the full text.
   (address finding and checking), `seek/pipeline.py` (the two workflows), `seek/cli.py`.
 - Every source returns postings in the shape documented in `seek/sources/__init__.py`.
   A new source is one module that returns that shape plus a line in `pipeline.scan`.
+- A posting that lives on a Greenhouse, Lever, Ashby or Workable page gets the uid
+  `<ats>:<board>:<job id>` whichever source found it (`vc.job_uid`). Keep that true in new
+  sources, or the same opening is stored twice.
+- Respect each site's robots.txt and crawl delay. `seek/sources/vc.py` explains one case where
+  that rules out the convenient endpoint.
 - Tests: `python3 -m unittest discover -s tests -t .` They run offline; `tests/support.py`
   replaces the network with a function that fails the test.
 - No third-party dependencies. If a change seems to need one, find another way.

@@ -6,16 +6,19 @@ import sqlite3
 from typing import Any, Callable, Dict, Iterable, List, Optional
 
 from . import company as company_mod
-from . import db, http, outreach, report
+from . import config, db, http, outreach, report
 from .emails import waterfall
 from .people import finder, pick_targets, rank_for_job
 from .profile import dedup_key, score_job
-from .sources import ats, hn, posting, simplify, yc
+from .sources import ats, hn, posting, simplify, vc, yc
 from .util import company_key, domain_of, now_iso
 
 Log = Optional[Callable[[str], None]]
 STORE_MIN = 40
-ALL_SOURCES = ("yc", "hn", "simplify", "boards")
+ALL_SOURCES = ("yc", "hn", "simplify", "vc", "boards")  # vc before boards: it adds boards to read
+VC_HYDRATE_CAP = 120    # postings per VC scan whose description is fetched from the company's board
+AUTO_WATCH_MAX = 25     # company boards one VC scan may add to the watchlist
+AUTO_WATCH_TOTAL = 300  # and the most it may ever hold there (SEEK_AUTO_WATCH_TOTAL)
 
 
 def _score_view(job: Dict[str, Any]) -> Dict[str, Any]:
@@ -24,6 +27,8 @@ def _score_view(job: Dict[str, Any]) -> Dict[str, Any]:
     if not hints.get("yc_batch") and job.get("source") != "yc":
         # Free startup signal: is this company in the YC directory?
         row = company_mod.yc_lookup(job.get("company_name") or "")
+        if row and hints.get("domain") and row.get("website") and domain_of(row["website"]) != hints["domain"]:
+            row = None  # same name, different company
         if row:
             hints = job["company"] = dict(hints)
             hints.setdefault("yc_slug", row.get("slug"))
@@ -40,16 +45,32 @@ def _score_view(job: Dict[str, Any]) -> Dict[str, Any]:
     view["team_size"] = hints.get("team_size")
     view["one_liner"] = hints.get("one_liner")
     view["tags"] = hints.get("tags") or []
+    view["investors"] = hints.get("investors") or []
+    view["stage"] = hints.get("stage")
     return view
 
 
+def _can_hydrate(job: Dict[str, Any]) -> bool:
+    if job.get("description"):
+        return False
+    return job["source"] in ("yc", "greenhouse") or (job.get("extra") or {}).get("ats") in ats.ATS_NAMES
+
+
 def _hydrate(job: Dict[str, Any]) -> Dict[str, Any]:
+    """Fetch the posting text from where the posting really lives."""
+    extra = job.get("extra") or {}
     try:
         if job["source"] == "yc":
             return yc.hydrate(job)
         if job["source"] == "greenhouse":
             return ats.hydrate(job)
-    except http.NetError:
+        if extra.get("ats") in ats.ATS_NAMES and not job.get("description"):
+            full = ats.get_job(extra["ats"], extra["token"], extra["id"], job.get("company_name"))
+            job["description"] = full.get("description") or ""
+            for key in ("employment_type", "salary", "location"):
+                if full.get(key) and not job.get(key):
+                    job[key] = full[key]
+    except (http.NetError, ats.BoardNotFound, KeyError, ValueError):
         pass
     return job
 
@@ -61,7 +82,10 @@ def store_job(conn: sqlite3.Connection, job: Dict[str, Any], score: int, reasons
     if website and not hints.get("domain") and company_mod.usable_domain(domain_of(website)):
         hints["domain"] = domain_of(website)
         hints["domain_source"] = "posting"
+    investors = hints.pop("investors", None)
     company_id = db.upsert_company(conn, job["company_name"], **hints)
+    if investors:
+        db.add_investors(conn, company_id, investors)
     saved = db.upsert_job(
         conn, job["uid"], job["source"], company_id,
         title=job["title"], url=job.get("url"), apply_url=job.get("apply_url"), location=job.get("location"),
@@ -93,7 +117,7 @@ def ingest(conn: sqlite3.Connection, raw_jobs: Iterable[Dict[str, Any]], profile
         score, reasons = score_job(_score_view(job), profile)
         if score < store_min and not force:
             continue
-        if not job.get("description") and job["source"] in ("yc", "greenhouse") and hydrated < hydrate_cap:
+        if _can_hydrate(job) and hydrated < hydrate_cap:
             hydrated += 1
             _hydrate(job)
             score, reasons = score_job(_score_view(job), profile)
@@ -157,6 +181,8 @@ def scan(conn: sqlite3.Connection, profile: Dict[str, Any], sources: Iterable[st
                     raw += simplify.scan("intern", max_age_days)
                 say(f"Simplify lists: {len(raw)} recent listings")
                 stats = ingest(conn, raw, profile)
+            elif source == "vc":
+                stats = _scan_vc(conn, profile, say)
             elif source == "boards":
                 stats = _scan_boards(conn, profile, say)
             else:
@@ -168,9 +194,74 @@ def scan(conn: sqlite3.Connection, profile: Dict[str, Any], sources: Iterable[st
             continue
         results[source] = stats
         say(f"{source}: {stats['seen']} read, {stats['kept']} match, {stats['new']} new")
+    if any("error" not in stats for stats in results.values()):
+        # One pass over everything stored, so a posting's score does not depend on which source
+        # saw it last (a company's investors and stage arrive from VC boards, after its postings).
+        rescore(conn, profile)
     db.kv_set(conn, "last_scan", now_iso())
     conn.commit()
     return results
+
+
+def _scan_vc(conn: sqlite3.Connection, profile: Dict[str, Any], say: Callable[[str], None]) -> Dict[str, Any]:
+    """Read the watched VC portfolio boards, then watch the company boards the matches live on."""
+    boards = db.rows(conn, "SELECT * FROM vc_boards WHERE enabled = 1 ORDER BY name")
+    if not boards:
+        say("vc: no VC boards watched. Add the starter list with: seek vcs seed")
+        return {"seen": 0, "kept": 0, "new": 0, "new_ids": [], "failed": [], "watched": []}
+    say(f"VC boards: reading {len(boards)}")
+    raw, counts, failed = vc.scan(
+        boards, profile,
+        progress=lambda done, total: say(f"  VC boards {done}/{total}") if done % 10 == 0 or done == total else None)
+    # Best first, so the description budget goes to the likeliest matches.
+    raw.sort(key=lambda job: -score_job(_score_view(job), profile)[0])
+    stats = ingest(conn, raw, profile, hydrate_cap=VC_HYDRATE_CAP)
+    stamp = now_iso()
+    for board in boards:
+        if board["id"] in counts:
+            conn.execute("UPDATE vc_boards SET last_scan = ?, last_count = ? WHERE id = ?",
+                         (stamp, counts[board["id"]], board["id"]))
+    conn.commit()
+    stats["failed"] = failed
+    stats["watched"] = auto_watch(conn, profile) if config.get_bool("SEEK_AUTO_WATCH", True) else []
+    if stats["watched"]:
+        say(f"vc: now watching {len(stats['watched'])} more company board(s): " + ", ".join(stats["watched"][:8])
+            + (" ..." if len(stats["watched"]) > 8 else ""))
+    if failed:
+        say(f"vc: {len(failed)} board(s) failed: " + "; ".join(failed[:3]))
+    return stats
+
+
+def auto_watch(conn: sqlite3.Connection, profile: Dict[str, Any], limit: int = AUTO_WATCH_MAX) -> List[str]:
+    """Watch the company job boards behind good VC-board matches.
+
+    A VC board shows a slice of a company's openings. Once one of them fits, reading the
+    company's own board gives the rest, their full text, and notice when they close.
+    """
+    floor = int((profile.get("targets") or {}).get("min_score") or 55)
+    removed = set(json.loads(db.kv_get(conn, "boards_removed", "[]") or "[]"))
+    have = {(row["ats"], row["token"].lower()) for row in db.rows(conn, "SELECT ats, token FROM boards")}
+    added: List[str] = []
+    room = config.get_int("SEEK_AUTO_WATCH_TOTAL", AUTO_WATCH_TOTAL) - \
+        conn.execute("SELECT COUNT(*) FROM boards WHERE origin = 'vc'").fetchone()[0]
+    limit = min(limit, max(0, room))
+    candidates = db.rows(conn, db.JOB_SELECT + " WHERE j.active = 1 AND j.source = 'vc' AND j.score >= ? "
+                         "AND j.status NOT IN ('skipped', 'rejected') ORDER BY j.score DESC", (floor,))
+    for job in candidates:
+        if len(added) >= limit:
+            break
+        extra = json.loads(job.get("extra") or "{}")
+        key = (extra.get("ats"), str(extra.get("token") or "").lower())
+        if key[0] not in ats.ATS_NAMES or not key[1] or key in have or f"{key[0]}:{key[1]}" in removed:
+            continue
+        if (job.get("stage") or "") in ("ipo", "public", "acquisition", "acquired"):
+            continue  # the link leads to a parent company's board, not a startup's
+        have.add(key)
+        conn.execute("INSERT OR IGNORE INTO boards (ats, token, company_name, domain, origin) VALUES (?, ?, ?, ?, 'vc')",
+                     (extra["ats"], extra["token"], job["company"], job.get("domain")))
+        added.append(job["company"])
+    conn.commit()
+    return added
 
 
 def _scan_boards(conn: sqlite3.Connection, profile: Dict[str, Any], say: Callable[[str], None]) -> Dict[str, Any]:
@@ -208,6 +299,7 @@ def rescore(conn: sqlite3.Connection, profile: Dict[str, Any]) -> int:
         company = db.get_company(conn, job["company_id"]) or {}
         view = dict(job)
         view["tags"] = json.loads(company["tags"]) if company.get("tags") else []
+        view["investors"] = json.loads(job["investors"]) if job.get("investors") else []
         score, reasons = score_job(view, profile)
         if score != job["score"] or json.dumps(reasons) != job.get("reasons"):
             conn.execute("UPDATE jobs SET score = ?, reasons = ? WHERE id = ?", (score, json.dumps(reasons), job["id"]))
@@ -244,10 +336,10 @@ def add_posting(conn: sqlite3.Connection, profile: Dict[str, Any], url: Optional
 
 def ensure_description(conn: sqlite3.Connection, job: Dict[str, Any]) -> Dict[str, Any]:
     """Fetch the posting text if it was stored without one."""
-    if job.get("description") or job["source"] not in ("yc", "greenhouse"):
+    shaped = {"source": job["source"], "url": job.get("url"), "description": job.get("description") or "",
+              "contacts": [], "company_name": job["company"], "extra": json.loads(job.get("extra") or "{}")}
+    if not _can_hydrate(shaped):
         return job
-    shaped = {"source": job["source"], "url": job.get("url"), "description": "", "contacts": [],
-              "company_name": job["company"], "extra": json.loads(job.get("extra") or "{}")}
     _hydrate(shaped)
     if shaped["description"]:
         conn.execute("UPDATE jobs SET description = ? WHERE id = ?", (shaped["description"], job["id"]))

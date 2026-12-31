@@ -113,6 +113,17 @@ CREATE TABLE IF NOT EXISTS boards (
     last_count INTEGER,
     UNIQUE(ats, token)
 );
+CREATE TABLE IF NOT EXISTS vc_boards (
+    id INTEGER PRIMARY KEY,
+    platform TEXT NOT NULL,
+    host TEXT NOT NULL,
+    board_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    last_scan TEXT,
+    last_count INTEGER,
+    UNIQUE(platform, host)
+);
 CREATE TABLE IF NOT EXISTS ledger (
     id INTEGER PRIMARY KEY,
     ts TEXT NOT NULL,
@@ -143,7 +154,24 @@ def connect(path: Optional[str] = None) -> sqlite3.Connection:
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")
     conn.executescript(SCHEMA)
+    _migrate(conn)
     return conn
+
+
+# Columns added after the first release: (table, column, declaration).
+_ADDED_COLUMNS = (
+    ("companies", "investors", "TEXT"),   # JSON list of investor names, from VC job boards
+    ("companies", "stage", "TEXT"),       # funding stage as the source reported it, e.g. 'seed'
+    ("boards", "origin", "TEXT"),         # 'seed', 'manual' or 'vc' (found through a VC board)
+)
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    for table, column, declaration in _ADDED_COLUMNS:
+        have = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+        if column not in have:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {declaration}")
+    conn.commit()
 
 
 def row_dict(row: Optional[sqlite3.Row]) -> Optional[Dict[str, Any]]:
@@ -162,7 +190,7 @@ def one(conn: sqlite3.Connection, sql: str, args: Iterable[Any] = ()) -> Optiona
 
 _COMPANY_FIELDS = (
     "domain", "domain_source", "website", "yc_slug", "yc_batch", "team_size", "one_liner",
-    "linkedin_url", "tags", "email_pattern", "pattern_source", "accept_all", "mx_provider",
+    "linkedin_url", "tags", "email_pattern", "pattern_source", "accept_all", "mx_provider", "stage",
 )
 
 
@@ -201,6 +229,19 @@ def upsert_company(conn: sqlite3.Connection, name: str, **fields: Any) -> int:
         vals.extend([stamp, existing["id"]])
         conn.execute(f"UPDATE companies SET {', '.join(sets)} WHERE id = ?", vals)
     return int(existing["id"])
+
+
+def add_investors(conn: sqlite3.Connection, company_id: int, names: Iterable[str]) -> List[str]:
+    """Merge investor names into a company's list. Returns the list as stored."""
+    row = one(conn, "SELECT investors FROM companies WHERE id = ?", (company_id,))
+    current: List[str] = json.loads(row["investors"]) if row and row.get("investors") else []
+    merged = list(current)
+    for name in names:
+        if name and name not in merged:
+            merged.append(name)
+    if merged != current:
+        conn.execute("UPDATE companies SET investors = ? WHERE id = ?", (json.dumps(merged), company_id))
+    return merged
 
 
 def get_company(conn: sqlite3.Connection, company_id: int) -> Optional[Dict[str, Any]]:
@@ -263,7 +304,7 @@ def upsert_job(conn: sqlite3.Connection, uid: str, source: str, company_id: int,
 
 JOB_SELECT = """
 SELECT j.*, c.name AS company, c.domain AS domain, c.yc_batch AS yc_batch, c.team_size AS team_size,
-       c.one_liner AS one_liner, c.website AS website
+       c.one_liner AS one_liner, c.website AS website, c.investors AS investors, c.stage AS stage
 FROM jobs j JOIN companies c ON c.id = j.company_id
 """
 

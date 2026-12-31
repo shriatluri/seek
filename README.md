@@ -14,7 +14,8 @@ git clone https://github.com/shriatluri/seek.git && cd seek
 cp profile.example.json profile.json     # then fill it in: roles, level, cities, pitch
 bin/seek doctor                          # checks Python, the profile, network, mail port, keys
 bin/seek boards seed                     # watch a starter list of startup job boards
-bin/seek scan                            # about six minutes the first time
+bin/seek vcs seed                        # watch 70 venture firms' portfolio job boards
+bin/seek scan                            # about ten minutes the first time
 bin/seek jobs                            # the shortlist, best match first
 bin/seek reach ID                        # one posting: people, addresses, drafts
 ```
@@ -24,10 +25,10 @@ a Hacker News comment, or any page that carries schema.org job data).
 
 ## What it does
 
-**Finds jobs** from sources that need no login: Y Combinator company pages, the monthly
-Hacker News Who is Hiring thread, public new-grad lists, and the job boards of companies
-you choose to watch. Each posting gets a score from 0 to 100 and the reasons for it:
-role, level, location, your interests, company stage, age.
+**Finds jobs** from sources that need no login: Y Combinator company pages, the portfolio
+job boards of venture firms, the monthly Hacker News Who is Hiring thread, public new-grad
+lists, and the job boards of companies you choose to watch. Each posting gets a score from
+0 to 100 and the reasons for it: role, level, location, your interests, company stage, age.
 
 **Finds the people.** In order: founders and the hiring manager named on a YC posting,
 contacts printed in the posting, addresses the company publishes on its own site, and
@@ -41,6 +42,27 @@ session before any message is sent. Paid lookups are a fallback.
 `reach` skill; you send it from your own mailbox.
 
 **Keeps the pipeline**: what you sent, replies, bounces, follow-ups due, application status.
+
+## Venture firms' portfolio boards
+
+Most venture firms publish their portfolio companies' openings on a hosted board
+(jobs.accel.com, jobs.sequoiacap.com, portfoliojobs.a16z.com and so on). `seek vcs seed`
+watches 70 of them; `seek vcs add <host>` adds another and works out its platform.
+
+- These boards hold tens of thousands of postings, so each is asked a few narrow questions
+  built from your profile (engineering roles, your level, early-stage companies) instead of
+  being read in full.
+- A posting there is usually a link to the company's own Greenhouse, Lever, Ashby or Workable
+  page. seek stores it under that page's identity, so one opening listed by three investors
+  and by the company itself is one row, marked "backed by" all three.
+- When a posting fits, the company's own board joins your watchlist (`seek boards list` marks
+  these), so later scans read every opening there and notice when one closes. Turn this off
+  with `SEEK_AUTO_WATCH=0`; a board you remove is not added back.
+
+What it does not see: boards on the Getro platform return only the 20 newest matches per
+question, so an older opening there is found only if it is still among those. Firms that
+keep a hand-built page (Greylock, Initialized) or put the board behind a sign-in (First
+Round) are not read; watch the companies you care about there with `seek boards add`.
 
 ## How sure is an address
 
@@ -63,7 +85,7 @@ hosts block; `seek doctor` reports which you have. Without it, pattern addresses
 
 | | |
 |---|---|
-| `seek scan [--sources yc,hn,simplify,boards]` | Read sources, score, store matches |
+| `seek scan [--sources yc,hn,simplify,vc,boards]` | Read sources, score, store matches |
 | `seek jobs [--status new] [--since DAYS] [--company X]` | List postings |
 | `seek show <id>` | One posting with its people and outreach |
 | `seek add <url>` or `seek add --company X --title Y` | Add a posting yourself |
@@ -75,6 +97,7 @@ hosts block; `seek doctor` reports which you have. Without it, pattern addresses
 | `seek track applied <job>` | Set a posting's status |
 | `seek digest [--all]` | Markdown summary: new matches, in progress, follow-ups due |
 | `seek boards add "<company>"` | Watch a company's job board |
+| `seek vcs list` / `seek vcs add <host>` | The venture firms' portfolio boards being read |
 | `seek company set-domain "<company>" <domain>` | Correct a wrong email domain |
 | `seek rescore` | Re-score after editing the profile |
 | `seek ledger` | Paid provider calls and credits |
@@ -110,7 +133,7 @@ Open the checkout in Claude Code. `CLAUDE.md` gives the rules, and three skills 
 ## Layout and tests
 
 ```
-seek/sources/    job sources (ATS boards, YC, HN, new-grad lists, single URLs)
+seek/sources/    job sources (ATS boards, VC portfolio boards, YC, HN, new-grad lists, single URLs)
 seek/people/     who to contact, and ranking them
 seek/emails/     patterns, DNS, the mail-server check, the provider waterfall
 seek/pipeline.py scan and reach

@@ -12,7 +12,7 @@ from . import __version__, company as company_mod
 from . import config, db, http, outreach, pipeline, profile as profile_mod, report
 from .emails import dns, smtp, waterfall
 from .people import PERSON_ROLE_HELP, classify_title, finder, rank_for_job
-from .sources import ats
+from .sources import ats, vc
 from .sources.posting import UnreadablePosting
 from .util import age_label, clip, now_iso
 
@@ -46,7 +46,8 @@ def _person_or_exit(conn, ref: str) -> Dict[str, Any]:
 
 
 _LIST_FIELDS = ("id", "score", "status", "company", "title", "location", "posted_at", "source", "url", "salary",
-                "equity", "level_hint", "yc_batch", "team_size", "one_liner", "reasons", "contacts", "has_address",
+                "equity", "level_hint", "yc_batch", "team_size", "stage", "investors", "one_liner", "reasons",
+                "contacts", "has_address",
                 "other_sources", "active")
 
 
@@ -139,7 +140,9 @@ def cmd_scan(args: argparse.Namespace) -> int:
     new_ids = [i for stats in results.values() for i in stats.get("new_ids", [])]
     fresh = [j for j in report.list_jobs(conn, min_score=floor, limit=500) if j["id"] in set(new_ids)]
     lines = [f"{name}: " + (f"error: {s['error']}" if "error" in s else
-                            f"{s['seen']} read, {s['kept']} matched, {s['new']} new")
+                            f"{s['seen']} read, {s['kept']} matched, {s['new']} new"
+                            + (f", {len(s['watched'])} company board(s) added to the watchlist" if s.get("watched") else "")
+                            + (f", {len(s['failed'])} failed" if s.get("failed") else ""))
              for name, s in results.items()]
     lines.append("")
     lines.append(f"{len(fresh)} new posting(s) at or above score {floor}:")
@@ -462,8 +465,9 @@ def cmd_boards(args: argparse.Namespace) -> int:
     conn = db.connect()
     if args.action == "list":
         found = db.rows(conn, "SELECT * FROM boards ORDER BY company_name")
-        lines = [f"{'on ' if b['enabled'] else 'off'} {b['company_name']:<26} {b['ats']}:{b['token']:<24} "
+        lines = [f"{'on ' if b['enabled'] else 'off'} {clip(b['company_name'], 26):<26} {b['ats']}:{clip(b['token'], 24):<24} "
                  f"{b['last_count'] if b['last_count'] is not None else '-':>5} jobs  last scan {b['last_scan'] or 'never'}"
+                 + ("  (found through a VC board)" if b.get("origin") == "vc" else "")
                  for b in found]
         _out(args, found, "\n".join(lines) if lines else "No boards watched. Add some with: seek boards seed")
         return 0
@@ -471,8 +475,8 @@ def cmd_boards(args: argparse.Namespace) -> int:
         seed = json.loads((config.PACKAGE_DIR / "boards_seed.json").read_text(encoding="utf-8"))
         added = 0
         for row in seed:
-            cur = conn.execute("INSERT OR IGNORE INTO boards (ats, token, company_name, domain) VALUES (?, ?, ?, ?)",
-                               (row["ats"], row["token"], row["company"], row.get("domain")))
+            cur = conn.execute("INSERT OR IGNORE INTO boards (ats, token, company_name, domain, origin) "
+                               "VALUES (?, ?, ?, ?, 'seed')", (row["ats"], row["token"], row["company"], row.get("domain")))
             added += cur.rowcount
         conn.commit()
         _out(args, {"added": added, "total": len(seed)}, f"Added {added} board(s) from the starter list of {len(seed)}.")
@@ -497,15 +501,66 @@ def cmd_boards(args: argparse.Namespace) -> int:
             if not boards:
                 raise SystemExit(f"No public board found for '{args.name}'. Give --ats and --token if you know them.")
         board = boards[0]
-        conn.execute("INSERT OR REPLACE INTO boards (ats, token, company_name, domain, enabled) VALUES (?, ?, ?, ?, 1)",
-                     (board["ats"], board["token"], args.name, args.domain))
+        conn.execute("INSERT OR REPLACE INTO boards (ats, token, company_name, domain, enabled, origin) "
+                     "VALUES (?, ?, ?, ?, 1, 'manual')", (board["ats"], board["token"], args.name, args.domain))
         conn.commit()
         _out(args, board, f"Watching {args.name} on {board['ats']}:{board['token']}. It is read on the next scan.")
         return 0
     if args.action == "remove":
-        cur = conn.execute("DELETE FROM boards WHERE company_name = ? OR token = ?", (args.name, args.name))
+        gone = db.rows(conn, "SELECT ats, token FROM boards WHERE company_name = ? OR token = ?", (args.name, args.name))
+        conn.execute("DELETE FROM boards WHERE company_name = ? OR token = ?", (args.name, args.name))
+        # Remember the choice, so a VC scan does not add the same board back.
+        removed = set(json.loads(db.kv_get(conn, "boards_removed", "[]") or "[]"))
+        removed.update(f"{b['ats']}:{b['token'].lower()}" for b in gone)
+        db.kv_set(conn, "boards_removed", json.dumps(sorted(removed)))
         conn.commit()
-        _out(args, {"removed": cur.rowcount}, f"Removed {cur.rowcount} board(s).")
+        _out(args, {"removed": len(gone)}, f"Removed {len(gone)} board(s).")
+        return 0
+    return 2
+
+
+def cmd_vcs(args: argparse.Namespace) -> int:
+    conn = db.connect()
+    if args.action == "list":
+        found = db.rows(conn, "SELECT * FROM vc_boards ORDER BY name")
+        lines = [f"{'on ' if b['enabled'] else 'off'} {clip(b['name'], 30):<30} {b['platform']:<9} {clip(b['host'], 34):<34} "
+                 f"{b['last_count'] if b['last_count'] is not None else '-':>5} read  last scan {b['last_scan'] or 'never'}"
+                 for b in found]
+        _out(args, found, "\n".join(lines) if lines else "No VC boards watched. Add the starter list with: seek vcs seed")
+        return 0
+    if args.action == "seed":
+        seed = json.loads((config.PACKAGE_DIR / "vc_seed.json").read_text(encoding="utf-8"))
+        added = 0
+        for row in seed:
+            cur = conn.execute("INSERT OR IGNORE INTO vc_boards (platform, host, board_id, name) VALUES (?, ?, ?, ?)",
+                               (row["platform"], row["host"], row["board_id"], row["name"]))
+            added += cur.rowcount
+        conn.commit()
+        _out(args, {"added": added, "total": len(seed)},
+             f"Added {added} VC board(s) from the starter list of {len(seed)}. They are read on the next scan.")
+        return 0
+    if not args.name:
+        raise SystemExit(f"usage: seek vcs {args.action} <board host or name>")
+    if args.action in ("detect", "add"):
+        try:
+            board = vc.detect(args.name)
+        except (vc.NotABoard, http.NetError) as err:
+            raise SystemExit(str(err))
+        if args.label:
+            board["name"] = args.label
+        if args.action == "detect":
+            count = f", {board['postings']} postings" if board.get("postings") is not None else ""
+            _out(args, board, f"{board['name']}: {board['platform']} board at {board['host']}{count}")
+            return 0
+        conn.execute("INSERT OR REPLACE INTO vc_boards (platform, host, board_id, name, enabled) VALUES (?, ?, ?, ?, 1)",
+                     (board["platform"], board["host"], board["board_id"], board["name"]))
+        conn.commit()
+        _out(args, board, f"Watching {board['name']} ({board['platform']} board at {board['host']}). It is read on the next scan.")
+        return 0
+    if args.action == "remove":
+        cur = conn.execute("DELETE FROM vc_boards WHERE name = ? OR host = ?", (args.name, args.name))
+        conn.commit()
+        _out(args, {"removed": cur.rowcount}, f"Removed {cur.rowcount} VC board(s).")
         return 0
     return 2
 
@@ -555,7 +610,7 @@ def build_parser() -> argparse.ArgumentParser:
     add("profile", cmd_profile, "print the search profile in use")
 
     cmd = add("scan", cmd_scan, "read job sources, score them against the profile and store the matches")
-    cmd.add_argument("--sources", default=",".join(pipeline.ALL_SOURCES), help="comma list: yc,hn,simplify,boards")
+    cmd.add_argument("--sources", default=",".join(pipeline.ALL_SOURCES), help="comma list: yc,hn,simplify,vc,boards")
     cmd.add_argument("--yc-limit", type=int, default=250, help="how many YC companies to read, best fit first (0 = all)")
     cmd.add_argument("--max-age", type=int, default=45, help="ignore list entries older than this many days")
     cmd.add_argument("--limit", type=int, default=25, help="how many new matches to print")
@@ -650,6 +705,11 @@ def build_parser() -> argparse.ArgumentParser:
     cmd.add_argument("--ats", choices=ats.ATS_NAMES)
     cmd.add_argument("--token")
     cmd.add_argument("--domain")
+
+    cmd = add("vcs", cmd_vcs, "manage the venture-capital portfolio job boards read on every scan")
+    cmd.add_argument("action", choices=("list", "seed", "add", "remove", "detect"))
+    cmd.add_argument("name", nargs="?", help="board host such as jobs.accel.com (add, detect) or its name (remove)")
+    cmd.add_argument("--label", help="display name for the investor, used in 'backed by ...'")
 
     cmd = add("digest", cmd_digest, "markdown digest of new matches and what is in progress", parents=())
     cmd.add_argument("--since", type=float, default=1, metavar="DAYS")

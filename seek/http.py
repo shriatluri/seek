@@ -12,7 +12,8 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Any, Dict, Optional
+from http.client import HTTPException
+from typing import Any, Dict, List, Optional
 
 from . import config
 
@@ -36,12 +37,14 @@ class NetError(Exception):
 
 
 class Response:
-    def __init__(self, status: int, text: str, url: str, headers: Optional[Dict[str, str]] = None, cached: bool = False):
+    def __init__(self, status: int, text: str, url: str, headers: Optional[Dict[str, str]] = None, cached: bool = False,
+                 cookies: Optional[List[str]] = None):
         self.status = status
         self.text = text
         self.url = url
         self.headers = headers or {}
         self.cached = cached
+        self.cookies = cookies or []  # raw Set-Cookie values; empty for cached responses
 
     @property
     def ok(self) -> bool:
@@ -55,6 +58,11 @@ class Response:
             return json.loads(self.text)
         except (ValueError, TypeError):
             return default
+
+
+def set_interval(host: str, seconds: float) -> None:
+    """Ask for at least this many seconds between requests to one host (a site's crawl delay)."""
+    HOST_INTERVAL[host] = max(seconds, HOST_INTERVAL.get(host, 0.0))
 
 
 def _pace(host: str) -> None:
@@ -93,6 +101,21 @@ def _cache_put(key: str, resp: Response) -> None:
         pass
 
 
+def _cache_key(method: str, url: str, body: Optional[bytes]) -> str:
+    return method + " " + url + (" " + hashlib.sha1(body).hexdigest() if body else "")
+
+
+def peek(url: str, method: str = "GET", params: Optional[Dict[str, Any]] = None, json_body: Any = None,
+         cache_ttl: float = 0) -> Optional[Response]:
+    """The cached response fetch() would reuse for this request, or None. Never touches the network."""
+    if cache_ttl <= 0:
+        return None
+    if params:
+        url = url + ("&" if "?" in url else "?") + urllib.parse.urlencode(params, doseq=True)
+    body = json.dumps(json_body).encode("utf-8") if json_body is not None else None
+    return _cache_get(_cache_key(method, url, body), cache_ttl)
+
+
 def fetch(
     url: str,
     method: str = "GET",
@@ -118,7 +141,7 @@ def fetch(
         send_headers["Content-Type"] = "application/json"
     send_headers.update(headers or {})
 
-    cache_key = method + " " + url + (" " + hashlib.sha1(body).hexdigest() if body else "")
+    cache_key = _cache_key(method, url, body)
     if cache_ttl > 0:
         hit = _cache_get(cache_key, cache_ttl)
         if hit is not None:
@@ -140,7 +163,7 @@ def fetch(
                 time.sleep(min(delay, 20))
                 continue
             return resp
-        except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as err:
+        except (urllib.error.URLError, TimeoutError, ConnectionError, OSError, HTTPException) as err:
             last_error = err
             if attempt < retries:
                 time.sleep(1.0 * (attempt + 1))
@@ -155,6 +178,7 @@ def fetch(
 def _read(raw: Any, status: int, url: str) -> Response:
     data = raw.read()
     headers = {k.lower(): v for k, v in raw.headers.items()} if raw.headers else {}
+    cookies = (raw.headers.get_all("Set-Cookie") or []) if raw.headers else []
     if headers.get("content-encoding") == "gzip":
         try:
             data = gzip.decompress(data)
@@ -168,4 +192,4 @@ def _read(raw: Any, status: int, url: str) -> Response:
         text = data.decode(charset, errors="replace")
     except LookupError:
         text = data.decode("utf-8", errors="replace")
-    return Response(status, text, url, headers)
+    return Response(status, text, url, headers, cookies=cookies)

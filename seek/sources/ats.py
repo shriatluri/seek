@@ -6,6 +6,7 @@ A board is addressed by (ats, token), where token is the company's slug on that 
 from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
+from urllib.parse import quote
 
 from .. import http
 from ..util import parse_date, strip_html
@@ -17,6 +18,11 @@ LIST_TTL = 3 * 3600
 
 class BoardNotFound(Exception):
     pass
+
+
+def _q(part: Any) -> str:
+    """A board token or job id as one URL path segment (some Ashby boards have spaces in their names)."""
+    return quote(str(part), safe="")
 
 
 def _get_json(url: str, ttl: float = LIST_TTL, params: Optional[Dict[str, Any]] = None) -> Any:
@@ -31,12 +37,12 @@ def _get_json(url: str, ttl: float = LIST_TTL, params: Optional[Dict[str, Any]] 
 # --- Greenhouse --------------------------------------------------------------
 
 def greenhouse_list(token: str, company_name: Optional[str] = None) -> List[Dict[str, Any]]:
-    data = _get_json(f"https://boards-api.greenhouse.io/v1/boards/{token}/jobs")
+    data = _get_json(f"https://boards-api.greenhouse.io/v1/boards/{_q(token)}/jobs")
     return [_greenhouse_job(token, row, company_name) for row in data.get("jobs", [])]
 
 
 def greenhouse_get(token: str, job_id: str, company_name: Optional[str] = None) -> Dict[str, Any]:
-    row = _get_json(f"https://boards-api.greenhouse.io/v1/boards/{token}/jobs/{job_id}", ttl=24 * 3600)
+    row = _get_json(f"https://boards-api.greenhouse.io/v1/boards/{_q(token)}/jobs/{_q(job_id)}", ttl=24 * 3600)
     return _greenhouse_job(token, row, company_name)
 
 
@@ -57,14 +63,14 @@ def _greenhouse_job(token: str, row: Dict[str, Any], company_name: Optional[str]
 # --- Lever -------------------------------------------------------------------
 
 def lever_list(token: str, company_name: Optional[str] = None) -> List[Dict[str, Any]]:
-    data = _get_json(f"https://api.lever.co/v0/postings/{token}", params={"mode": "json"})
+    data = _get_json(f"https://api.lever.co/v0/postings/{_q(token)}", params={"mode": "json"})
     if not isinstance(data, list):
         raise BoardNotFound(token)
     return [_lever_job(token, row, company_name) for row in data]
 
 
 def lever_get(token: str, job_id: str, company_name: Optional[str] = None) -> Dict[str, Any]:
-    row = _get_json(f"https://api.lever.co/v0/postings/{token}/{job_id}", ttl=24 * 3600)
+    row = _get_json(f"https://api.lever.co/v0/postings/{_q(token)}/{_q(job_id)}", ttl=24 * 3600)
     return _lever_job(token, row, company_name)
 
 
@@ -93,7 +99,7 @@ def _lever_job(token: str, row: Dict[str, Any], company_name: Optional[str]) -> 
 # --- Ashby -------------------------------------------------------------------
 
 def ashby_list(token: str, company_name: Optional[str] = None) -> List[Dict[str, Any]]:
-    data = _get_json(f"https://api.ashbyhq.com/posting-api/job-board/{token}", params={"includeCompensation": "true"})
+    data = _get_json(f"https://api.ashbyhq.com/posting-api/job-board/{_q(token)}", params={"includeCompensation": "true"})
     return [_ashby_job(token, row, company_name) for row in data.get("jobs", []) if row.get("isListed", True)]
 
 
@@ -122,7 +128,7 @@ def _ashby_job(token: str, row: Dict[str, Any], company_name: Optional[str]) -> 
 # --- Workable ----------------------------------------------------------------
 
 def workable_list(token: str, company_name: Optional[str] = None) -> List[Dict[str, Any]]:
-    data = _get_json(f"https://apply.workable.com/api/v1/widget/accounts/{token}", params={"details": "true"})
+    data = _get_json(f"https://apply.workable.com/api/v1/widget/accounts/{_q(token)}", params={"details": "true"})
     name = company_name or data.get("name") or token
     return [_workable_job(token, row, name) for row in data.get("jobs", [])]
 

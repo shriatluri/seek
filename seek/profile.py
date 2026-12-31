@@ -221,6 +221,18 @@ def score_job(job: Dict[str, Any], profile: Dict[str, Any]) -> Tuple[int, List[s
     elif job.get("source") in ("greenhouse", "lever", "ashby", "workable") and not job.get("yc_batch"):
         startup += 4
         reasons.append("on your watchlist")
+    investors = job.get("investors") or []
+    if investors:
+        if not job.get("yc_batch"):
+            startup += 3
+        reasons.append("backed by " + ", ".join(investors[:2]) + (f" +{len(investors) - 2}" if len(investors) > 2 else ""))
+    stage = (job.get("stage") or "").lower().replace("-", " ").replace("_", " ")
+    if stage.startswith(("pre seed", "seed", "series a")):
+        startup += 3
+        reasons.append(f"stage: {stage}")
+    elif stage in ("ipo", "public", "acquisition", "acquired"):
+        startup -= 6
+        reasons.append("public or acquired company")
     if isinstance(team_size, int) and team_size > 0:
         if team_size <= 50:
             startup += 4

@@ -1,6 +1,6 @@
 ---
 name: find-jobs
-description: Scan job sources for roles that fit the operator's profile and report the best new ones. Use for "find jobs", "scan for roles", "what's new", "job digest", "anything good today", or a scheduled daily run. Reads YC company pages, Hacker News Who is Hiring, new-grad lists and watched company boards, scores them against profile.json, and returns a ranked shortlist with reasons.
+description: Scan job sources for roles that fit the operator's profile and report the best new ones. Use for "find jobs", "scan for roles", "what's new", "job digest", "anything good today", "check the VC boards", or a scheduled daily run. Reads YC company pages, venture firms' portfolio job boards, Hacker News Who is Hiring, new-grad lists and watched company boards, scores them against profile.json, and returns a ranked shortlist with reasons.
 ---
 
 # Find jobs
@@ -15,16 +15,23 @@ Scanning is free: no keys, no credits.
 
 2. **Scan.** `seek scan --quiet --json`
    - Sources: `yc` (the 250 best-fitting hiring YC companies), `hn` (latest Who is Hiring
-     thread), `simplify` (new-grad lists), `boards` (watched company boards). Pick with
-     `--sources yc,hn`.
-   - A cold scan takes about six minutes, mostly YC pages; later runs the same day use the
-     cache and take seconds. `--yc-limit 0` reads every hiring YC company (slow, rarely needed).
+     thread), `simplify` (new-grad lists), `vc` (venture firms' portfolio boards), `boards`
+     (watched company boards). Pick with `--sources yc,hn`.
+   - A cold scan takes about ten minutes, mostly YC pages and VC boards; later runs the same
+     day use the cache and take seconds. `--yc-limit 0` reads every hiring YC company (slow,
+     rarely needed).
+   - If the `vc` line says no boards are watched, run `seek vcs seed` once.
+   - The `vc` result may list `watched`: company boards it added to the watchlist because a
+     posting there matched. Mention them in one line; they are read from the next scan on.
    - The result has `new_match_count` and `new_matches`: postings stored for the first time
      at or above the profile's `min_score`.
 
 3. **Read the shortlist.** `seek jobs --status new --since 1 --json` for today's, or
    `seek jobs --status new --limit 40 --json` for everything unreviewed. Each row has a
    score, the reasons behind it, and how many contacts are already known.
+
+   Rows found through a venture firm's board show the investor ("backed by ..."). Many of
+   those have no description yet, so their level is unknown until you open them.
 
 4. **Judge the top of the list yourself.** The score is keyword matching; you are the
    backstop. For each candidate worth a closer look, `seek show <id>` prints the description.
@@ -47,6 +54,9 @@ Scanning is free: no keys, no credits.
 
 - The operator wants a specific company watched: `seek boards add "<Company>"` finds its
   public board (Greenhouse, Lever, Ashby, Workable). `seek boards list` shows what is watched.
+- The operator names a venture firm: `seek vcs add <its job board host>` (for example
+  `jobs.accel.com`); `seek vcs list` shows the firms already read. If the command says the
+  page is not a board it can read, watch the firm's companies one by one with `boards add`.
 - A role they found elsewhere: `seek add <posting-url>`, or
   `seek add --company "<name>" --title "<role>" --url <link>` when the page cannot be read.
 - Results are off (wrong level, wrong city, noisy titles): edit `profile.json`, then

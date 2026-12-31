@@ -10,7 +10,7 @@ from . import config, db
 from .util import age_label, clip, days_since, slug, today
 
 SOURCE_PRIORITY = {"yc": 0, "greenhouse": 1, "lever": 1, "ashby": 1, "workable": 1, "linkedin": 2, "web": 2,
-                   "manual": 2, "hn": 3, "simplify": 4}
+                   "manual": 2, "vc": 3, "hn": 3, "simplify": 4}
 STATUS_LABEL = {
     "verified": "verified", "published": "published by the company", "accept_all": "pattern, domain accepts all",
     "guess": "pattern, unconfirmed", "unknown": "unconfirmed", "invalid": "invalid", None: "none", "": "none",
@@ -18,7 +18,11 @@ STATUS_LABEL = {
 
 
 def collapse_duplicates(jobs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """Keep one row per role when the same posting arrived through several sources."""
+    """Keep one row per role when the same posting arrived through several sources.
+
+    The row shown is the one from the richest source; it carries the best score any copy earned,
+    so a list sorted by score stays sorted.
+    """
     best: Dict[str, Dict[str, Any]] = {}
     order: List[str] = []
     for job in jobs:
@@ -30,11 +34,12 @@ def collapse_duplicates(jobs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             continue
         rank_new = (SOURCE_PRIORITY.get(job["source"], 5), -job["score"])
         rank_old = (SOURCE_PRIORITY.get(current["source"], 5), -current["score"])
+        top = max(job["score"], current["score"])
         if rank_new < rank_old:
-            replaced = dict(job, other_sources=current["other_sources"] + [current["source"]])
-            best[key] = replaced
+            best[key] = dict(job, other_sources=current["other_sources"] + [current["source"]], score=top)
         else:
             current["other_sources"].append(job["source"])
+            current["score"] = top
     return [best[key] for key in order]
 
 
@@ -65,6 +70,7 @@ def list_jobs(conn: sqlite3.Connection, status: Optional[str] = None, min_score:
         job["contacts"] = len([p for p in people if p["role"] != "generic"])
         job["has_address"] = any(p.get("email") for p in people)
         job["reasons"] = json.loads(job["reasons"]) if job.get("reasons") else []
+        job["investors"] = json.loads(job["investors"]) if job.get("investors") else []
     return jobs
 
 
@@ -73,6 +79,11 @@ def job_line(job: Dict[str, Any]) -> str:
     tail = [clip(job.get("location") or "location not given", 26), age_label(job.get("posted_at")), job["source"]]
     if job.get("yc_batch"):
         tail.append(f"YC {job['yc_batch']}")
+    investors = job.get("investors") or []
+    if isinstance(investors, str):
+        investors = json.loads(investors)
+    if investors:
+        tail.append(investors[0] + (f" +{len(investors) - 1}" if len(investors) > 1 else ""))
     if job.get("contacts"):
         tail.append(f"{job['contacts']} contact(s)")
     return f"{bits[0]:<6} {bits[1]}  {bits[2]:<24}  {bits[3]:<46}  " + " · ".join(tail)
