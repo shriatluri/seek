@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from typing import Any, Callable, Dict, Iterable, List, Optional
+import time
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 from . import company as company_mod
 from . import config, db, facts, fields, http, outreach, quality, report
@@ -113,21 +114,31 @@ def store_job(conn: sqlite3.Connection, job: Dict[str, Any], score: int, reasons
     return saved
 
 
+class Judge:
+    """Scores postings against the profile, using what is stored about their companies."""
+
+    def __init__(self, conn: sqlite3.Connection, profile: Dict[str, Any]):
+        self.conn, self.profile, self.targets = conn, profile, profile.get("targets") or {}
+        self.look_again()
+
+    def look_again(self) -> None:
+        self.stored = quality.Stored(self.conn)
+        self.looked = time.monotonic()
+
+    def __call__(self, job: Dict[str, Any]) -> Tuple[int, List[str]]:
+        view = _score_view(job)
+        known = self.stored.by_key.get(company_key(job["company_name"]))
+        if known:    # a company already stored is judged on everything known about it
+            view["judge"] = lambda: self.stored.judge(known, self.targets, view)
+        return score_job(view, self.profile)
+
+
 def ingest(conn: sqlite3.Connection, raw_jobs: Iterable[Dict[str, Any]], profile: Dict[str, Any],
            store_min: int = STORE_MIN, hydrate_cap: int = 80, force: bool = False) -> Dict[str, Any]:
     """Score postings and store the ones worth keeping. Returns counts and the ids of new matches."""
     stats: Dict[str, Any] = {"seen": 0, "kept": 0, "new": 0, "new_ids": []}
     hydrated = 0
-    targets = profile.get("targets") or {}
-    stored = quality.Stored(conn)
-
-    def score(job: Dict[str, Any]) -> Any:
-        view = _score_view(job)
-        known = stored.by_key.get(company_key(job["company_name"]))
-        if known:    # a company already stored is judged on everything known about it
-            view["judge"] = lambda: stored.judge(known, targets, view)
-        return score_job(view, profile)
-
+    score = Judge(conn, profile)
     for job in raw_jobs:
         stats["seen"] += 1
         if not job.get("company_name") or not job.get("title"):
