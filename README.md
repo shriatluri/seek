@@ -213,6 +213,8 @@ hosts block; `seek doctor` reports which you have. Without it, pattern addresses
 
 | | |
 |---|---|
+| `seek demo [maya\|andre\|nina\|sam] [--step]` | Watch it work with invented people and companies |
+| `seek setup` | Watch the starter sources, then show what is left to set up |
 | `seek scan [--sources yc,hn,simplify,vc,boards]` | Read sources, score, store matches |
 | `seek jobs [--status new] [--since DAYS] [--company X] [--roles N] [--flat]` | List postings by company, roles under each |
 | `seek show <id>` | One posting with its people and outreach |
