@@ -10,7 +10,7 @@ from typing import Any, Dict, List, Optional
 
 from . import __version__, company as company_mod
 from . import config, db, facts as facts_mod, gmail, http, outreach, pipeline, profile as profile_mod, profile_doc
-from . import live, picks, quality, report, track, ui
+from . import install as install_mod, live, picks, quality, report, track, ui
 from .emails import dns, smtp, waterfall
 from .people import PERSON_ROLE_HELP, classify_title, finder, rank_for_job
 from .sources import ats, vc
@@ -606,14 +606,8 @@ def cmd_boards(args: argparse.Namespace) -> int:
         _out(args, found, "\n".join(lines) if lines else "No boards watched. Add some with: seek boards seed")
         return 0
     if args.action == "seed":
-        seed = json.loads((config.PACKAGE_DIR / "boards_seed.json").read_text(encoding="utf-8"))
-        added = 0
-        for row in seed:
-            cur = conn.execute("INSERT OR IGNORE INTO boards (ats, token, company_name, domain, origin) "
-                               "VALUES (?, ?, ?, ?, 'seed')", (row["ats"], row["token"], row["company"], row.get("domain")))
-            added += cur.rowcount
-        conn.commit()
-        _out(args, {"added": added, "total": len(seed)}, f"Added {added} board(s) from the starter list of {len(seed)}.")
+        done = install_mod.seed(conn, "boards")
+        _out(args, done, f"Added {done['added']} board(s) from the starter list of {done['total']}.")
         return 0
     if not args.name:
         raise SystemExit(f"usage: seek boards {args.action} <company>")
@@ -663,15 +657,9 @@ def cmd_vcs(args: argparse.Namespace) -> int:
         _out(args, found, "\n".join(lines) if lines else "No VC boards watched. Add the starter list with: seek vcs seed")
         return 0
     if args.action == "seed":
-        seed = json.loads((config.PACKAGE_DIR / "vc_seed.json").read_text(encoding="utf-8"))
-        added = 0
-        for row in seed:
-            cur = conn.execute("INSERT OR IGNORE INTO vc_boards (platform, host, board_id, name) VALUES (?, ?, ?, ?)",
-                               (row["platform"], row["host"], row["board_id"], row["name"]))
-            added += cur.rowcount
-        conn.commit()
-        _out(args, {"added": added, "total": len(seed)},
-             f"Added {added} VC board(s) from the starter list of {len(seed)}. They are read on the next scan.")
+        done = install_mod.seed(conn, "vc_boards")
+        _out(args, done, f"Added {done['added']} VC board(s) from the starter list of {done['total']}. "
+                         "They are read on the next scan.")
         return 0
     if not args.name:
         raise SystemExit(f"usage: seek vcs {args.action} <board host or name>")
