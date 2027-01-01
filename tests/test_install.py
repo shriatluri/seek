@@ -13,6 +13,24 @@ from . import support  # noqa: F401  (isolates the data folder)
 from seek import cli, db, install
 
 
+class WhatACopySays(unittest.TestCase):
+    def test_every_copy_has_its_name_the_full_command_and_all_the_rules(self):
+        rules = install.rules()
+        self.assertEqual(re.findall(r"(?m)^(\d)\. ", rules), list("1234567"))
+        for name, path in install.sources().items():
+            text = install.render(name, path.read_text(encoding="utf-8"))
+            self.assertTrue(text.startswith(f"---\nname: seek-{name}\n"), name)
+            for part in (install.MARK, str(install.COMMAND), rules, "Only the operator sends"):
+                self.assertIn(part, text)
+
+    def test_headers_fit_what_agents_accept(self):
+        for name, path in install.sources().items():
+            head = path.read_text(encoding="utf-8").split("---\n")[1]
+            described = re.search(r"(?m)^description: (.*)$", head).group(1)
+            self.assertIn(f"name: {name}\n", head)
+            self.assertLessEqual(len(described), 1024, name)
+            self.assertNotIn(": ", described, f"{name}: a colon breaks the YAML")
+
 class Setup(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()

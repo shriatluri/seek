@@ -11,7 +11,14 @@ from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 
 from . import config, db, live, profile_doc
 
+CODE = config.PACKAGE_DIR.parent          # where this checkout is, whatever SEEK_HOME says
+COMMAND = CODE / "bin" / "seek"
+PREFIX = "seek-"
+MARK = "<!-- installed by seek -->"
 START_PROMPT = "Set up seek for me"
+RULES_HEADING = "## Rules that do not bend"
+
+
 class Agent(NamedTuple):
     key: str
     label: str
@@ -59,6 +66,37 @@ def detected(home: Path) -> List[Agent]:
 
 
 # --- the copies -----------------------------------------------------------------
+
+def sources() -> Dict[str, Path]:
+    return {path.parent.name: path for path in sorted((CODE / ".claude" / "skills").glob("*/SKILL.md"))}
+
+
+def rules() -> str:
+    """The section of CLAUDE.md that applies wherever seek is used."""
+    text = (CODE / "CLAUDE.md").read_text(encoding="utf-8")
+    _, found, rest = text.partition(RULES_HEADING + "\n")
+    if not found:
+        raise RuntimeError(f"CLAUDE.md has no section '{RULES_HEADING}'")
+    return rest.split("\n## ", 1)[0].strip()
+
+
+def render(name: str, text: str) -> str:
+    """One skill as it reads outside the checkout."""
+    match = re.match(r"---\n(.*?)\n---\n", text, re.S)
+    if not match:
+        raise RuntimeError(f"the {name} skill has no frontmatter")
+    head = re.sub(r"(?m)^name: .*$", lambda _: f"name: {PREFIX}{name}", match.group(1), count=1)
+    command = shlex.quote(str(COMMAND))
+    note = (
+        f"{MARK}\n"
+        f"> **seek is installed at `{CODE}`.** Wherever this file says `seek` or `bin/seek`, run\n"
+        f"> `{command}`. Paths such as `data/` and `profile.json` are inside that folder. Other skills\n"
+        f"> named here are installed with `{PREFIX}` in front: `reach` is `{PREFIX}reach`. \"The operator\" is\n"
+        f"> the person you are working for. This file is replaced when seek is updated.\n"
+    )
+    return (f"---\n{head}\n---\n\n{note}\n{text[match.end():].strip()}\n\n"
+            f"{RULES_HEADING}\n\n{rules()}\n")
+
 
 def profile_lacks(prof: Dict[str, Any]) -> List[str]:
     """What a first scan and a first draft cannot do without. Takes the profile as written: the
