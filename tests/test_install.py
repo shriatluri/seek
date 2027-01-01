@@ -123,6 +123,11 @@ class WhatACopySays(unittest.TestCase):
             self.assertLessEqual(len(described), 1024, name)
             self.assertNotIn(": ", described, f"{name}: a colon breaks the YAML")
 
+    def test_other_agents_opening_the_checkout_see_the_same_files(self):
+        self.assertTrue(os.path.samefile(install.CODE / "AGENTS.md", install.CODE / "CLAUDE.md"))
+        self.assertTrue(os.path.samefile(install.CODE / ".agents/skills", install.CODE / ".claude/skills"))
+
+
 class Setup(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
