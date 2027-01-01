@@ -669,13 +669,16 @@ function scanShare() {
   const all = S.scan.sources || [], part = (name) => { const [done, total] = (S.scan.at || {})[name] || []; return (S.scan.done || []).includes(name) ? 1 : total ? done / total : 0; };
   return all.length ? all.reduce((sum, name) => sum + part(name), 0) / all.length : 0;
 }
-function scanBlock() {
-  const share = Math.round(100 * scanShare()), over = S.scan.done || [];
-  return [h("div", { class: "meter", role: "progressbar", "aria-label": "Job boards read", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(share) }, h("i", { style: "width:" + share + "%" })),
-    h("ul", { class: "reading mono" }, (S.scan.sources || []).map((name) => {
-      const [done, total] = (S.scan.at || {})[name] || [], ended = over.includes(name);
-      return h("li", { class: ended ? "over" : "" }, h("span", null, SCAN_NAME[name] || name), h("span", null, ended ? "✓" : total > 1 ? num(done) + " of " + num(total) : "reading"));
-    }))];
+function scanMeter() {
+  const share = Math.round(100 * scanShare());
+  return h("div", { class: "meter", role: "progressbar", "aria-label": "Job boards read", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(share) }, h("i", { style: "width:" + share + "%" }));
+}
+function scanRows() {
+  const over = S.scan.done || [];
+  return h("ul", { class: "reading mono" }, (S.scan.sources || []).map((name) => {
+    const [done, total] = (S.scan.at || {})[name] || [], ended = over.includes(name);
+    return h("li", { class: ended ? "over" : "" }, h("span", null, SCAN_NAME[name] || name), h("span", null, ended ? "✓" : total > 1 ? num(done) + " of " + num(total) : "reading"));
+  }));
 }
 function sayBox(words) {
   return h("div", { class: "say" }, h("code", null, words), button("Copy", () => copy(words, "Words"), "", { "data-k": "copy-words" }));
@@ -694,7 +697,7 @@ function tabSetup() {
         known ? about : begun ? [about, h("p", { class: "about" }, "Still to come: " + lacks.join(", ") + ".")]
           : [h("p", { class: "about" }, "Have your resume ready. Open Claude Code, Codex, Cursor or whichever agent you use, and say:"), sayBox(S.setup.say)]),
       step(2, false, !known && !S.scan, "It reads the job boards",
-        S.scan ? scanBlock()
+        S.scan ? [scanMeter(), scanRows()]
           : known ? [h("p", { class: "about" }, "It should start by itself. If it does not, say:"), sayBox("Run my first seek scan")]
             : h("p", { class: "about" }, "Starts when it knows what you want. The first matches show up within a minute.")),
       step(3, false, !first.length, "You pick the ones you like",
@@ -713,7 +716,7 @@ function tabToday() {
     h("div", { class: "stats" }, stat("To review", S.matches_total, "matches"), stat("Shortlisted", inPipeline("shortlisted"), "pipeline"),
       stat("Reached out", inPipeline("reached"), "pipeline"), stat("Applied", inPipeline("applied"), "pipeline"),
       stat("Interviewing", inPipeline("interviewing"), "pipeline"), stat("Offers", inPipeline("offer"), "pipeline"))];
-  if (!S.last_scan) out.push(S.scan ? section("Still reading", [h("p", { class: "about" }, "Start with what is here. Better matches move up as they are found."), scanBlock()])
+  if (!S.last_scan) out.push(S.scan ? section("Still reading", [h("p", { class: "about" }, "Start with what is here. Better matches move up as they are found."), scanMeter()])
     : section("The first scan did not finish", [h("p", { class: "about" }, "What it found is below. To read the rest, tell your agent:"), sayBox("Run my first seek scan")]));
   const offers = S.offers.filter((o) => o.days_left != null);
   if (offers.length) out.push(section("Offers to decide on", offers.map((o) => h("div", { class: "row" }, h("a", { to: "profile", class: "name" }, offerName(o)), h("div", { class: "about" }, decideBy(o))))));
