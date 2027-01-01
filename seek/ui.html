@@ -322,6 +322,17 @@ async function refresh(quiet) {
     if (!quiet) toast("Could not reach seek. Is `seek ui` still running?", true);
   }
 }
+const typing = () => !!document.activeElement && ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName);
+/* Keeps an open page current while an agent or a scan works: a small question often, the whole state only when something changed. */
+async function watch() {
+  try {
+    const data = await (await fetch("/api/progress")).json();
+    const moved = JSON.stringify(data.scan) !== JSON.stringify(S.scan);
+    if (data.ok && (data.mark !== S.mark || !data.scan !== !S.scan) && !typing() && !busy && Date.now() - lastRefresh > (S.sample ? 500 : S.scan && !S.setup ? 12000 : 2000)) await refresh(true);
+    else if (data.ok && moved) { S.scan = data.scan; if (view.kind === "tab" && view.tab === "today") render(); }
+  } catch (err) { /* stopped or restarting; the next one may answer */ }
+  setTimeout(watch, S.sample ? 1000 : S.setup || S.scan ? 3000 : 10000);
+}
 /* After any change: what was opened is asked for again, and the old copy stays up until it comes. */
 function renew() {
   const here = view.kind === "tab" ? "" : view.kind + "/" + view.id;
@@ -825,11 +836,11 @@ window.addEventListener("keydown", (event) => {
 });
 window.addEventListener("beforeunload", (event) => { if (view.edits.size) event.preventDefault(); });
 window.addEventListener("focus", () => {
-  const typing = document.activeElement && ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName);
-  if (LIVE && !typing && Date.now() - lastRefresh > 15000) refresh(true);
+  if (LIVE && !typing() && Date.now() - lastRefresh > 15000) refresh(true);
 });
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => keepFocus(frame));
 follow(true);
+if (LIVE) setTimeout(watch, S.sample ? 1000 : 3000);
 </script>
 </body>
 </html>
