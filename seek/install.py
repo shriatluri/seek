@@ -307,13 +307,12 @@ def status(home: Optional[Path] = None) -> List[Dict[str, Any]]:
 
 
 def profile_lacks(prof: Dict[str, Any]) -> List[str]:
-    """What a first scan and a first draft cannot do without. Takes the profile as written: the
-    defaults `profile.load` fills in would hide what was never asked."""
+    """What a first scan cannot do without; drafts need more, and that can be asked while the scan runs.
+    Takes the profile as written: the defaults `profile.load` fills in would hide what was never asked."""
     targets = prof.get("targets") or {}
     return [what for what, there in (
         ("your name", prof.get("name")), ("the roles you want", targets.get("roles")),
         ("your level", targets.get("levels")), ("where you want to work", targets.get("locations")),
-        ("work you are proud of", (prof.get("pitch") or {}).get("proof")),
     ) if not there]
 
 

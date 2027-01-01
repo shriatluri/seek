@@ -88,8 +88,11 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     path = config.profile_path()
     prof = profile_mod.load()
     if path.is_file():
-        ready = bool(prof.get("name")) and bool((prof.get("pitch") or {}).get("proof"))
-        check("profile", ready, f"{path}" + ("" if ready else " (fill in name and pitch.proof)"))
+        lacks = install_mod.profile_lacks(profile_doc.read_raw())
+        check("profile", not lacks, f"{path}" + (f" (still needs {', '.join(lacks)})" if lacks else ""))
+        proof = bool((prof.get("pitch") or {}).get("proof"))
+        check("pitch", proof, "drafts have work of yours to mention" if proof else
+              "no proof lines yet; drafts need three: see the build-profile skill", required=False)
     else:
         check("profile", False, f"{path} missing. Ask your agent to \"set up seek\", or see: seek setup")
     try:
