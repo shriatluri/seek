@@ -32,7 +32,7 @@ from contextlib import closing
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import config, db, gmail, install, live, outreach as outreach_mod, profile as profile_mod, profile_doc
-from . import picks, report, sending, track
+from . import offers, picks, report, sending, track
 from .util import age_label, days_since, now_iso, today
 
 DEFAULT_PORT = 8765
@@ -168,6 +168,7 @@ def state(conn: sqlite3.Connection, profile: Optional[Dict[str, Any]] = None, ra
         "pipeline": pipeline,
         "outreach": outreach,
         "mail": sending.status(conn),
+        "offers": [] if full else offers.for_page(conn),      # a snapshot may be passed on, so it has none
         "profile": {key: raw_profile[key] for key in _PROFILE_FIELDS if raw_profile.get(key)},
         "profile_check": profile_doc.check(raw_profile),
     }
@@ -176,7 +177,8 @@ def state(conn: sqlite3.Connection, profile: Optional[Dict[str, Any]] = None, ra
 def mark(conn: sqlite3.Connection) -> str:
     """Changes when there is something new to show. Cheap, so an open page can ask every few seconds."""
     jobs = conn.execute("SELECT COUNT(*), SUM(score), MAX(status_at) FROM jobs").fetchone()
-    rest = conn.execute("SELECT (SELECT COUNT(*) FROM outreach), (SELECT MAX(id) FROM picks)").fetchone()
+    rest = conn.execute("SELECT (SELECT COUNT(*) FROM outreach), (SELECT MAX(id) FROM picks), "
+                        "(SELECT COUNT(*) || MAX(updated_at) FROM offers)").fetchone()
     try:
         written = config.profile_path().stat().st_mtime_ns
     except OSError:

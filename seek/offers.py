@@ -27,6 +27,9 @@ MONEY = ("base", "bonus", "sign_on", "equity_value")
 TEXT = ("company", "role", "level", "location", "equity", "vesting", "notes")
 FIELDS = ("company", "role", "level", "location", "start_date", "deadline", "base", "bonus", "sign_on", "equity",
           "equity_value", "equity_years", "vesting", "currency", "status", "notes")
+# What the page is sent with everything else. The rest it asks for, one offer at a time.
+OPEN_FIELDS = ("id", "company", "role", "level", "location", "start_date", "deadline", "status", "letter_name",
+               "read_at", "updated_at")
 MAX_LETTER = 15 * 1024 * 1024
 MAX_TEXT = 2000
 
@@ -156,6 +159,12 @@ def every(conn: sqlite3.Connection) -> List[Dict[str, Any]]:
     """All of them, the next one to decide on first."""
     return [_view(row) for row in db.rows(
         conn, "SELECT * FROM offers ORDER BY status != 'open', deadline IS NULL, deadline, id")]
+
+
+def for_page(conn: sqlite3.Connection) -> List[Dict[str, Any]]:
+    """The same list without an amount in it, only whether there are any to show."""
+    return [dict({key: offer[key] for key in (*OPEN_FIELDS, "days_left")},
+                 terms=any(offer[key] is not None for key in (*MONEY, "equity", "vesting", "notes"))) for offer in every(conn)]
 
 
 def remove(conn: sqlite3.Connection, offer_id: int) -> None:
