@@ -2,7 +2,8 @@
 
 An offer is what every other job is weighed against, so the agent may read all of it. It is also
 private, so three things are kept true here and by the callers: an offer changes no score, its
-amounts reach the page only when the operator asks to see them.
+amounts reach the page only when the operator asks to see them, and `amounts_in` lets a draft that
+repeats one be refused.
 
 Every field is optional. seek cannot read a PDF: `add_letter` keeps a copy of it, and the operator's
 agent reads that copy and records what it says with `save`.
@@ -164,6 +165,15 @@ def remove(conn: sqlite3.Connection, offer_id: int) -> None:
     conn.commit()
     if path and os.path.isfile(path):
         os.unlink(path)
+
+
+_AMOUNT = re.compile(r"(?<![\w.])(\d[\d,]*(?:\.\d+)?)\s*([km])?\b", re.I)
+
+
+def amounts_in(conn: sqlite3.Connection, text: str) -> List[str]:
+    """The amounts from any offer that a text repeats, as the text writes them."""
+    private = {offer[key] for offer in every(conn) for key in (*MONEY, "first_year") if (offer[key] or 0) >= 1000}
+    return [found.group(0).strip() for found in _AMOUNT.finditer(text) if _money(found.group(1) + (found.group(2) or "")) in private]
 
 
 def _amount(value: Any, currency: Optional[str]) -> str:

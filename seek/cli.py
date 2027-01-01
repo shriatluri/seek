@@ -455,6 +455,10 @@ def cmd_draft(args: argparse.Namespace) -> int:
         person = _person_or_exit(conn, args.person)
         body = Path(args.body_file).read_text(encoding="utf-8") if args.body_file else args.body
         subject = args.subject or outreach.draft(prof, job, person)["subject"]
+        private = offers.amounts_in(conn, f"{subject}\n{body}")
+        if private:
+            raise SystemExit(f"Not saved: the draft repeats an amount from an offer ({', '.join(private)}). Offers are "
+                             "private; take it out.")
         saved = outreach.save_draft(conn, job["id"], person["id"], subject, body.strip())
         conn.commit()
         if saved is None:
