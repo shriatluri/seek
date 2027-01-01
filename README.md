@@ -11,11 +11,45 @@ built to be driven by you or by a coding agent. Everything works without API key
 ## Start
 
 ```sh
+curl -fsSL https://raw.githubusercontent.com/shriatluri/seek/main/install.sh | sh
+```
+
+1. **It installs and opens your page.** Press Enter and your coding agent starts on the rest.
+2. **Tell your agent about you.** It reads your resume and asks what you want. The page fills in as you talk.
+3. **Pick the jobs you like.** It reads the job boards, and the page turns into your dashboard. The first
+   matches take a minute or so, the full scan several.
+
+After that, `seek` opens the page, and you ask your agent for the rest: "find me jobs", "how good is
+this company", "who do I contact about this one".
+
+Already talking to an agent (Claude Code, Codex, Cursor, Gemini CLI or another)? Paste this instead:
+
+> Install seek and set it up for me. Run
+> `curl -fsSL https://raw.githubusercontent.com/shriatluri/seek/main/install.sh | sh`,
+> then follow the setup skill it names at the end.
+
+Want to see it first? `seek demo` plays the whole thing for an invented person: a new-grad engineer, a
+designer, a marketer or a teacher changing careers. It needs no keys and touches nothing of yours.
+
+There is no account and no sign-up: your profile and database are files on your computer, and your agent
+sees what it reads from them. The installer needs git and Python 3.9+ on macOS or Linux (WSL on Windows).
+It puts seek in `~/.seek`, links the command at `~/.local/bin/seek`, and adds seven skills named
+`seek-...` to each agent it finds. Run it again to update; your profile and data are kept.
+
+| | |
+|---|---|
+| `seek` or `seek open` | Open your page. It keeps running in the background; `seek open --stop` ends it |
+| `seek install codex` | Add the skills to one more agent. `seek install --list` shows the names |
+| `seek install --dir FOLDER` | The skills folder of any other agent that reads `SKILL.md` files |
+| `seek install --remove` | Take the skills and the command out. Your profile and data stay in `~/.seek` |
+
+### By hand
+
+```sh
 git clone https://github.com/shriatluri/seek.git && cd seek
-cp profile.example.json profile.json     # then fill it in, or let an agent do it (see below)
+bin/seek setup                           # watches the starter job boards; shows what is left to do
+cp profile.example.json profile.json     # then replace every line with your own
 bin/seek doctor                          # checks Python, the profile, network, mail port, keys
-bin/seek boards seed                     # watch a starter list of startup job boards
-bin/seek vcs seed                        # watch 70 venture firms' portfolio job boards
 bin/seek scan                            # about ten minutes the first time
 bin/seek jobs                            # the shortlist by company, best first
 bin/seek reach ID                        # one posting: people, addresses, drafts
