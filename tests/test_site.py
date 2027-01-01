@@ -3,6 +3,9 @@ import re
 import unittest
 from pathlib import Path
 
+from tests import support  # noqa: F401 - isolates the environment
+from seek import demo
+
 ROOT = Path(__file__).resolve().parent.parent
 SITE = ROOT / "site"
 
@@ -18,6 +21,8 @@ def tokens(css: str) -> dict:
 class Landing(unittest.TestCase):
     def setUp(self):
         self.html = (SITE / "index.html").read_text(encoding="utf-8")
+        self.who = (SITE / "who.html").read_text(encoding="utf-8")
+        self.pages = self.html + self.who
         self.css = (SITE / "style.css").read_text(encoding="utf-8")
 
     def test_its_colors_are_the_apps(self):
@@ -27,18 +32,25 @@ class Landing(unittest.TestCase):
         self.assertEqual(mine, {name: app[name] for name in mine})
 
     def test_it_loads_only_its_own_files(self):
-        loaded = re.findall(r'(?:src|<link[^>]*href)="([^"]+)"', self.html) + re.findall(r"url\(([^)]+)\)", self.css)
+        loaded = re.findall(r'(?:src|<link[^>]*href)="([^"]+)"', self.pages) + re.findall(r"url\(([^)]+)\)", self.css)
         self.assertTrue(loaded)
         for name in loaded:
             self.assertTrue(name.startswith("data:") or (SITE / name).is_file(), name)
-        self.assertNotRegex(self.html, r"<script>|\son[a-z]+=")      # its policy allows neither
+        self.assertNotRegex(self.pages, r"<script>|\son[a-z]+=")      # its policy allows neither
 
     def test_its_people_cannot_receive_mail(self):
-        self.assertEqual([found for found in re.findall(r"[\w.]+@[\w.]+", self.html) if not found.endswith(".example")], [])
+        self.assertEqual([found for found in re.findall(r"[\w.]+@[\w.]+", self.pages) if not found.endswith(".example")], [])
 
     def test_it_reads_whole_without_its_script(self):
         self.assertEqual(self.html.count("<h2>"), 4)
-        self.assertNotRegex(self.html, r'class="[^"]*\b(play|in)\b')      # only page.js hides a step, to play it
+        self.assertNotRegex(self.pages, r'class="[^"]*\b(play|in|wait)\b')      # only the scripts hide a part, to play it
+
+    def test_its_people_take_turns_and_the_demo_it_names_exists(self):
+        self.assertIn('href="/who"', self.html)
+        people = self.who.split("<li>")[1:]
+        self.assertEqual([person.count('class="face"') + person.count('class="ask"') + person.count('class="gets"') for person in people], [3] * 6)
+        for who in re.findall(r"seek demo (\w+)", self.pages):
+            self.assertIn(who, demo.people())
 
 
 if __name__ == "__main__":
