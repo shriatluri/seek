@@ -53,6 +53,12 @@ class Keeping(Case):
         offers.save(self.conn, made, {"base": ""})
         self.assertIsNone(offers.get(self.conn, made)["base"])
 
+    def test_a_first_year_counts_an_even_share_of_the_equity(self):
+        offer = {"base": 150000, "bonus": 10000, "sign_on": 20000, "equity_value": 200000, "equity_years": 4}
+        self.assertEqual(offers.first_year(offer), 230000)
+        self.assertEqual(offers.first_year(dict(offer, equity_years=None)), 180000)
+        self.assertIsNone(offers.first_year(dict(offer, base=None)))
+
     def test_the_next_to_decide_on_comes_first(self):
         near, far = (date.today() + timedelta(days=n) for n in (3, 30))
         ids = [offers.save(self.conn, None, fields) for fields in (

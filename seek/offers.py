@@ -107,10 +107,19 @@ def _view(row: Dict[str, Any]) -> Dict[str, Any]:
             offer[key] = int(offer[key])
     letter = offer.pop("letter")
     offer["letter_path"] = str(folder() / letter) if letter else None
+    offer["first_year"] = first_year(offer)
     offer["days_left"] = None
     if offer["deadline"] and offer["status"] == "open":
         offer["days_left"] = (date.fromisoformat(offer["deadline"]) - date.today()).days
     return offer
+
+
+def first_year(offer: Dict[str, Any]) -> Optional[int]:
+    """About what a first year pays: base, bonus, sign-on and an even share of the equity. None without a base."""
+    if offer.get("base") is None:
+        return None
+    grant, years = offer.get("equity_value"), offer.get("equity_years")
+    return round(offer["base"] + (offer.get("bonus") or 0) + (offer.get("sign_on") or 0) + (grant / years if grant and years else 0))
 
 
 def get(conn: sqlite3.Connection, offer_id: int) -> Dict[str, Any]:
