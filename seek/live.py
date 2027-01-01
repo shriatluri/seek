@@ -21,6 +21,8 @@ from typing import Any, Dict, Iterable, Iterator, List, Optional
 from . import config
 from .util import now_iso
 
+CODE = config.PACKAGE_DIR.parent
+PORTS = range(8765, 8785)
 def _write(path: Path, data: Dict[str, Any]) -> None:
     scratch = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     scratch.write_text(json.dumps(data), encoding="utf-8")
@@ -101,3 +103,47 @@ def scanning() -> Optional[Dict[str, Any]]:
 
 
 # --- the page's server -----------------------------------------------------------
+
+def _server_path() -> Path:
+    return config.data_dir() / "ui.json"
+
+
+def code_stamp() -> int:
+    """Changes when the code or .env does, so `seek open` replaces a server still running on the old one."""
+    files: List[Path] = [*config.PACKAGE_DIR.rglob("*.py"), config.PACKAGE_DIR / "ui.html", config.root() / ".env"]
+    return max(path.stat().st_mtime_ns for path in files if path.exists())
+
+
+def announce_server(port: int) -> None:
+    _write(_server_path(), {"pid": os.getpid(), "port": port})
+
+
+def running() -> Optional[Dict[str, Any]]:
+    """The server this data folder's page is served by, if it answers and is the one recorded."""
+    record = _read(_server_path())
+    port, pid = record.get("port"), record.get("pid")
+    if not isinstance(port, int) or not _alive(pid):
+        return None
+    link = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
+    try:
+        link.request("GET", "/api/ping")
+        found = json.loads(link.getresponse().read().decode("utf-8"))
+    except (OSError, ValueError, http.client.HTTPException):
+        return None
+    finally:
+        link.close()
+    if not isinstance(found, dict) or found.get("app") != "seek" or found.get("pid") != pid:
+        return None
+    return dict(found, port=port, url=f"http://127.0.0.1:{port}/")
+
+
+def stop() -> bool:
+    found = running()
+    if not found:
+        return False
+    os.kill(found["pid"], signal.SIGTERM)
+    for _ in range(50):
+        if not running():
+            return True
+        time.sleep(0.05)
+    return False
