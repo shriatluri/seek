@@ -53,7 +53,7 @@ class YcTests(unittest.TestCase):
     PROPS = {
         "company": {
             "name": "Larkfield", "slug": "larkfield", "batch_name": "Summer 2024", "team_size": 22,
-            "website": "https://www.larkfield.com/", "one_liner": "AI for data centers", "tags": ["AI"],
+            "website": "https://www.larkfield.example/", "one_liner": "Software for farms", "tags": ["AI"],
             "founders": [
                 {"full_name": "Casey Sample", "title": "Founder/CEO", "is_active": True,
                  "linkedin_url": "https://linkedin.com/in/casey-sample", "twitter_url": None},

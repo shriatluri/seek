@@ -135,10 +135,10 @@ class ScoreTests(unittest.TestCase):
     def test_y_combinator_counts_as_the_profile_ranks_it(self):
         default, reasons = profile.score_job(base(yc_batch="Winter 2026"), support.PROFILE)
         self.assertIn("investors: Y Combinator (A)", reasons)
-        mine = dict(support.PROFILE, targets=dict(support.PROFILE["targets"], investor_tiers={"Y Combinator": "F"}))
+        mine = dict(support.PROFILE, targets=dict(support.PROFILE["targets"], investor_tiers={"Y Combinator": "C"}))
         lowered, reasons = profile.score_job(base(yc_batch="Winter 2026"), mine)
         self.assertGreater(default, lowered)
-        self.assertIn("investors: Y Combinator (F)", reasons)
+        self.assertIn("investors: Y Combinator (C)", reasons)
 
     def test_the_posting_text_counts_too(self):
         plain = profile.score_job(base(description="We build APIs."), support.PROFILE)[0]
