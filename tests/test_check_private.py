@@ -1,6 +1,8 @@
 """The check that runs before a push: it must find what is personal and never repeat it."""
 import json
+import shutil
 import sqlite3
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -40,6 +42,17 @@ class Check(unittest.TestCase):
         self.assertEqual(len(problems), 5)
         self.assertIn("README.md:2: has your profile, email", problems)
         self.assertNotIn("jordan", " ".join(problems).lower())
+
+    @unittest.skipUnless(shutil.which("git"), "needs git")
+    def test_a_private_file_added_by_force_is_found(self):
+        def git(*args):
+            subprocess.run(["git", *args], cwd=str(self.root), check=True)
+        (self.root / ".gitignore").write_text("profile.json\n", encoding="utf-8")
+        git("init", "-q")
+        git("add", ".gitignore")
+        self.assertEqual(check_private.ignored(self.root), [])
+        git("add", "-f", "profile.json")
+        self.assertEqual([line.split(":")[0] for line in check_private.ignored(self.root)], ["profile.json"])
 
     def test_an_ordinary_change_passes(self):
         self.assertEqual(check_private.check({"README.md": "Works at Uber. Path: ~/.seek, /Users/you/x"},

@@ -63,6 +63,14 @@ def private(root: Path) -> Dict[str, str]:
     return found
 
 
+def ignored(root: Path) -> List[str]:
+    """Files git tracks although .gitignore says they are private: someone added them by force."""
+    out = subprocess.run(["git", "ls-files", "-z", "--cached", "--ignored", "--exclude-per-directory=.gitignore"],
+                         cwd=str(root), stdout=subprocess.PIPE, universal_newlines=True).stdout
+    return [f"{name}: .gitignore says this is private, but git has it. Take it out: git rm --cached <file>"
+            for name in out.split("\0") if name]
+
+
 def check(files: Dict[str, str], commits: List[Tuple[str, str, str]], known: Dict[str, str]) -> List[str]:
     """Problems, each naming the place and the kind of detail but never the detail. Commits are (id, email, message)."""
     problems = []
@@ -91,7 +99,7 @@ def main() -> int:
     log = git("log", "HEAD", "--not", "--remotes", "--format=%H%x1f%ae%x1f%B%x1e")
     commits = [tuple(part.strip().split("\x1f", 2)) for part in log.split("\x1e") if part.strip()]
     known = private(ROOT)
-    problems = check(files, commits, known)
+    problems = ignored(ROOT) + check(files, commits, known)
     print("\n".join(problems) if problems else
           f"Nothing personal found in {len(files)} files and {len(commits)} new commits" +
           (f" ({len(known)} details of yours looked for)." if known else ". There is no profile here to compare with."))
