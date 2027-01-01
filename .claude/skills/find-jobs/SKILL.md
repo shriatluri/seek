@@ -17,12 +17,12 @@ Scanning is free: no keys, no credits.
    - Sources: `yc` (the 250 best-fitting hiring YC companies), `hn` (latest Who is Hiring
      thread), `simplify` (new-grad lists), `vc` (venture firms' portfolio boards), `boards`
      (watched company boards). Pick with `--sources yc,hn`.
-   - A cold scan takes about ten minutes, mostly YC pages and VC boards; later runs the same
-     day use the cache and take seconds. `--yc-limit 0` reads every hiring YC company (slow,
+   - A cold scan takes two to three minutes: the sources are read at the same time, each at the pace its
+     site allows. Matches are stored as they are found, so `seek jobs` and the page have some within
+     seconds. Later runs the same day use the cache. `--yc-limit 0` reads every hiring YC company (slow,
      rarely needed).
-   - If the `vc` line says no boards are watched, run `seek vcs seed` once.
    - The `vc` result may list `watched`: company boards it added to the watchlist because a
-     posting there matched. Mention them in one line; they are read from the next scan on.
+     posting there matched. Mention them in one line; they are read in the same scan.
    - The result has `new_match_count` and `new_matches`: postings stored for the first time
      at or above the profile's `min_score`.
 
