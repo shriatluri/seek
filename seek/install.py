@@ -98,6 +98,53 @@ def render(name: str, text: str) -> str:
             f"{RULES_HEADING}\n\n{rules()}\n")
 
 
+def _ours(folder: Path) -> bool:
+    try:
+        return MARK in (folder / "SKILL.md").read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return False
+
+
+def _drop(folder: Path) -> None:
+    """Remove a copy of ours. Anything else someone put in the folder stays, and so does it."""
+    (folder / "SKILL.md").unlink()
+    try:
+        folder.rmdir()
+    except OSError:
+        pass
+
+
+def add_skills(target: Path) -> Dict[str, Any]:
+    target.mkdir(parents=True, exist_ok=True)
+    wanted = {PREFIX + name: render(name, path.read_text(encoding="utf-8")) for name, path in sources().items()}
+    written, kept = [], []
+    for name, text in wanted.items():
+        folder = target / name
+        if os.path.lexists(str(folder)) and not _ours(folder) and not _empty(folder):
+            kept.append(name)
+            continue
+        folder.mkdir(exist_ok=True)
+        (folder / "SKILL.md").write_text(text, encoding="utf-8")
+        written.append(name)
+    for folder in target.glob(PREFIX + "*"):        # a skill seek no longer has
+        if folder.name not in wanted and _ours(folder):
+            _drop(folder)
+    return {"dir": str(target), "skills": written, "not_ours": kept}
+
+
+def _empty(folder: Path) -> bool:
+    return folder.is_dir() and not any(folder.iterdir())
+
+
+def remove_skills(target: Path) -> int:
+    ours = [folder for folder in target.glob(PREFIX + "*") if _ours(folder)]
+    for folder in ours:
+        _drop(folder)
+    return len(ours)
+
+
+# --- the command ----------------------------------------------------------------
+
 def profile_lacks(prof: Dict[str, Any]) -> List[str]:
     """What a first scan and a first draft cannot do without. Takes the profile as written: the
     defaults `profile.load` fills in would hide what was never asked."""
