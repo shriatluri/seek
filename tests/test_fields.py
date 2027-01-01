@@ -65,5 +65,18 @@ class Places(unittest.TestCase):
             self.assertIn(f"location: {city} (outside the US)", reasons)
 
 
+class Boards(unittest.TestCase):
+    def test_investors_boards_are_asked_for_the_work_wanted(self):
+        design = profile(roles=["product designer"], levels=["experienced"])
+        self.assertEqual([q for _, q in vc.getro_queries(design)], ["product designer"])
+        self.assertEqual([q["jobFunctions"] for q in vc.consider_queries(design, True)], [["Design"]])
+        odd = vc.consider_queries(profile(roles=["chief of staff"]), True)
+        self.assertEqual([("jobFunctions" in q, "postedSince" in q) for q in odd], [(False, True)])
+
+    def test_both_kinds_are_asked_for_when_both_are_wanted(self):
+        both = profile(roles=["software engineer", "product marketing"], levels=["new_grad"])
+        self.assertTrue(fields.wants_engineering(both))
+        self.assertEqual([q.get("jobFunctions") for q in vc.consider_queries(both, True)], [["Marketing"], ["Engineering"], ["Engineering"]])
+
 if __name__ == "__main__":
     unittest.main()

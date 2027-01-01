@@ -206,7 +206,14 @@ def consider_queries(profile: Dict[str, Any], first_scan: bool) -> List[Dict[str
     """Search bodies asked of every Consider board, each paged newest first."""
     days = FIRST_SCAN_DAYS if first_scan else LATER_SCAN_DAYS
     eng = {"jobFunctions": ["Engineering"]}
-    queries = [
+    queries: List[Dict[str, Any]] = []
+    if fields.other_roles(profile):
+        named = fields.board_functions(profile)
+        wanted: Dict[str, Any] = {"jobFunctions": named} if named else {"staffCountRanges": [{"min": 1, "max": 200}]}
+        queries.append({**wanted, "postedSince": f"P{days}D"})
+    if not fields.wants_engineering(profile):
+        return queries
+    queries += [
         {**eng, "postedSince": f"P{days}D"},                              # everything recent
         {**eng, "staffCountRanges": [{"min": 1, "max": 200}]},            # small companies, any age
     ]
