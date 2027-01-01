@@ -41,7 +41,6 @@ function play() {
     timers = steps.map((step, n) => setTimeout(() => step.classList.add("on"), 300 + n * STEP));
   }
 }
-document.getElementById("again").addEventListener("click", play);
 narrow.addEventListener("change", play);
 still.addEventListener("change", play);
 play();
