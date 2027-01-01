@@ -646,13 +646,23 @@ function pickRow(pick) {
     strip(a), a && a.score != null ? score(a.score, "Company quality out of 100") : null),
     h("div", { class: "roles" }, roleRow(pick.job)));
 }
+const SCAN_NAME = { simplify: "new-grad lists", hn: "Hacker News", yc: "Y Combinator companies", vc: "venture firms' boards", boards: "company boards" };
+/* "Reading venture firms' boards, 30 of 70", from the scan's own progress note. */
+function scanLine() {
+  const count = /(\d+)\/(\d+)/.exec(S.scan.note || "");
+  return S.scan.now ? "Reading " + (SCAN_NAME[S.scan.now] || S.scan.now) + (count ? ", " + num(count[1]) + " of " + num(count[2]) : "") : "Sorting what it found";
+}
+function scanShare() {
+  const count = /(\d+)\/(\d+)/.exec(S.scan.note || ""), all = (S.scan.sources || []).length || 1;
+  return Math.min(1, ((S.scan.done || []).length + (S.scan.now && count ? count[1] / count[2] : 0)) / all);
+}
 function tabToday() {
   const inPipeline = (status) => S.pipeline.filter((j) => j.status === status).length;
   const stat = (label, value, tab) => h("a", { to: tab, class: value ? "" : "zero" }, h("div", { class: "value" }, num(value)), h("div", { class: "label" }, label));
   const due = S.outreach.filter(isDue);
   const drafts = S.outreach.filter((o) => o.status === "drafted" && o.body);
   const bare = S.pipeline.filter((j) => j.status === "shortlisted" && !(j.people || []).length);
-  const out = [h("h1", null, "Today"), h("p", { class: "lede mono" }, "last scan " + when(S.last_scan) + " · " + num(S.stored.open) + " open postings"),
+  const out = [h("h1", null, "Today"), h("p", { class: "lede mono" }, (S.scan ? scanLine().toLowerCase() : "last scan " + when(S.last_scan)) + " · " + num(S.stored.open) + " open postings"),
     h("div", { class: "stats" }, stat("To review", S.matches_total, "matches"), stat("Shortlisted", inPipeline("shortlisted"), "pipeline"),
       stat("Reached out", inPipeline("reached"), "pipeline"), stat("Applied", inPipeline("applied"), "pipeline"),
       stat("Interviewing", inPipeline("interviewing"), "pipeline"), stat("Offers", inPipeline("offer"), "pipeline"))];
