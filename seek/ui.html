@@ -324,10 +324,12 @@ async function refresh(quiet) {
   try {
     const data = await (await fetch("/api/state")).json();
     if (!data.ok) throw new Error(data.error);
+    const was = S.setup;
     S = data.state;
     lastRefresh = Date.now();
     renew();
-    if (!quiet) toast("Up to date.");
+    if (was && !S.setup) toast("You are set up. These are your matches.");
+    else if (!quiet) toast("Up to date.");
   } catch (err) {
     if (!quiet) toast("Could not reach seek. Is `seek ui` still running?", true);
   }
