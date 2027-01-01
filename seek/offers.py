@@ -164,3 +164,30 @@ def remove(conn: sqlite3.Connection, offer_id: int) -> None:
     conn.commit()
     if path and os.path.isfile(path):
         os.unlink(path)
+
+
+def _amount(value: Any, currency: Optional[str]) -> str:
+    return ("$" if currency in (None, "USD") else currency + " ") + f"{value:,}"
+
+
+def text(offers: List[Dict[str, Any]]) -> str:
+    """The list as a person reads it in a terminal."""
+    if not offers:
+        return ("No offers. Drop a letter on the Profile tab of your page, or: seek offer add <letter.pdf>\n"
+                "Tell your agent the terms if there is no letter.")
+    lines: List[str] = []
+    for offer in offers:
+        name = ", ".join(part for part in (offer["company"], offer["role"], offer["level"]) if part) or offer["letter_name"] or "an offer"
+        lines.append(f"#{offer['id']}  {name}  ({offer['status']})")
+        if offer["letter_path"]:
+            lines.append(f"    letter       {offer['letter_path']}" + ("" if offer["read_at"] else "  (not read yet)"))
+        for key in FIELDS:
+            if offer[key] is None or key in ("company", "role", "level", "status", "currency"):
+                continue
+            shown = _amount(offer[key], offer["currency"]) if key in MONEY else offer[key]
+            if key == "deadline" and offer["days_left"] is not None:
+                shown = f"{shown}  ({offer['days_left']} days left)" if offer["days_left"] >= 0 else f"{shown}  (passed)"
+            lines.append(f"    {key:<12} {shown}")
+        if offer["first_year"]:
+            lines.append(f"    {'first year':<12} about {_amount(offer['first_year'], offer['currency'])}, equity spread evenly")
+    return "\n".join(lines)

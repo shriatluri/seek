@@ -39,6 +39,7 @@ class Keeping(Case):
             offer = offers.get(self.conn, offers.save(self.conn, None, fields))
             self.assertEqual({key: offer[key] for key in fields}, fields)
             self.assertEqual(offer["status"], "open")
+        offers.text(offers.every(self.conn))
 
     def test_amounts_and_dates_are_understood_or_refused(self):
         made = offers.save(self.conn, None, {"base": "$185,000", "bonus": "20k", "equity_value": "1.2M", "start_date": "2027-06"})
@@ -93,6 +94,36 @@ class Letters(Case):
             with self.assertRaises(ValueError):
                 offers.add_letter(self.conn, "offer.pdf", data)
         self.assertEqual((offers.every(self.conn), self.letters()), ([], []))
+
+    def test_removing_deletes_only_the_copy(self):
+        original = self.folder / "mine.pdf"
+        original.write_bytes(PDF)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(cli.main(["offer", "add", str(original)]), 0)
+            self.assertEqual(cli.main(["offer", "remove", "1"]), 0)
+        self.assertEqual((offers.every(self.conn), self.letters(), original.is_file()), ([], [], True))
+
+
+class Command(Case):
+    def run_(self, *args):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(cli.main(["offer", *args, "--json"]), 0)
+        return json.loads(out.getvalue())
+
+    def test_from_nothing_to_a_recorded_offer(self):
+        self.assertEqual(self.run_(), [])
+        terms = self.folder / "terms.json"
+        terms.write_text(json.dumps({"company": "Acme", "base": 150000}))
+        made = self.run_("save", "new", str(terms))
+        self.assertEqual(self.run_("set", str(made["id"]), "bonus", "10k")["first_year"], 160000)
+        self.assertEqual(len(self.run_()), 1)
+
+    def test_a_mistake_says_what_to_do(self):
+        for args, says in ((["save", "1"], "usage"), (["set", "x", "base", "1"], "seek offer"), (["remove", "9"], "no offer #9"),
+                           (["add", "/nowhere.pdf"], "Nothing changed")):
+            with self.assertRaisesRegex(SystemExit, says):
+                cli.main(["offer", *args])
+
 
 if __name__ == "__main__":
     unittest.main()

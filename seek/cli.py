@@ -10,7 +10,7 @@ from typing import Any, Dict, List, Optional
 
 from . import __version__, company as company_mod
 from . import config, db, facts as facts_mod, gmail, http, outreach, pipeline, profile as profile_mod, profile_doc
-from . import demo, install as install_mod, live, picks, quality, report, track, ui
+from . import demo, install as install_mod, live, offers, picks, quality, report, track, ui
 from .emails import dns, smtp, waterfall
 from .people import PERSON_ROLE_HELP, classify_title, finder, rank_for_job
 from .sources import ats, vc
@@ -752,6 +752,47 @@ def cmd_ui(args: argparse.Namespace) -> int:
     return ui.serve(port=args.port, open_browser=not args.no_open)
 
 
+def cmd_offer(args: argparse.Namespace) -> int:
+    conn = db.connect()
+    action, rest = args.action, args.values
+
+    def number(value: str) -> int:
+        if not (value.isascii() and value.isdigit()):
+            raise ValueError(f"'{value}' is not an offer's number. See them with: seek offer")
+        return int(value)
+
+    try:
+        if action == "list" and not rest:
+            found = offers.every(conn)
+            _out(args, found, offers.text(found))
+            return 0
+        if action == "add" and len(rest) == 1:
+            path = Path(rest[0]).expanduser()
+            offer = offers.get(conn, offers.add_letter(conn, path.name, path.read_bytes()))
+            _out(args, offer, f"Kept a copy of the letter as offer #{offer['id']}. Your agent reads it at:\n{offer['letter_path']}\n"
+                              f"and records the terms with: seek offer save {offer['id']} <file.json>")
+            return 0
+        if action == "save" and len(rest) == 2:
+            fields = json.loads(sys.stdin.read() if rest[1] == "-" else Path(rest[1]).read_text(encoding="utf-8"))
+            if not isinstance(fields, dict):
+                raise ValueError("the file must hold one JSON object")
+            offer_id = offers.save(conn, None if rest[0] == "new" else number(rest[0]), fields)
+        elif action == "set" and len(rest) == 3:
+            offer_id = offers.save(conn, number(rest[0]), {rest[1]: rest[2]})
+        elif action == "remove" and len(rest) == 1:
+            offers.remove(conn, number(rest[0]))
+            _out(args, {"removed": number(rest[0])}, f"Offer #{rest[0]} is gone, with seek's copy of its letter.")
+            return 0
+        else:
+            raise ValueError("usage: seek offer | add <letter.pdf> | save <number or new> <file.json or -> | "
+                             "set <number> <field> <value> | remove <number>")
+    except (ValueError, OSError) as err:
+        raise SystemExit(f"Nothing changed: {err}")
+    offer = offers.get(conn, offer_id)
+    _out(args, offer, offers.text([offer]))
+    return 0
+
+
 def cmd_open(args: argparse.Namespace) -> int:
     if getattr(args, "stop", False):
         stopped = live.stop()
@@ -821,6 +862,12 @@ def build_parser() -> argparse.ArgumentParser:
                           "answer \"<question>\" \"<answer>\": keep something said in conversation | init")
     cmd.add_argument("values", nargs="*")
     cmd.add_argument("--no-rescore", action="store_true", help="do not re-score postings after a change to targets")
+
+    cmd = add("offer", cmd_offer, "offers you already hold, for your agent to weigh other jobs against; kept private")
+    cmd.add_argument("action", nargs="?", default="list", choices=("list", "add", "save", "set", "remove"),
+                     help="list (default) | add <letter.pdf>: keep a copy for your agent to read | save <number or new> "
+                          "<file.json or ->: record terms | set <number> <field> <value> | remove <number>")
+    cmd.add_argument("values", nargs="*", help="fields, all optional: " + ", ".join(offers.FIELDS))
 
     cmd = add("scan", cmd_scan, "read job sources, score them against the profile and store the matches")
     cmd.add_argument("--sources", default=",".join(pipeline.ALL_SOURCES), help="comma list: yc,hn,simplify,vc,boards")
