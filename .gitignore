@@ -32,6 +32,9 @@ private/
 /digest*
 /*.html
 /*.txt
+/changes.json
+/facts.json
+*.bak
 
 # Keys and sign-ins
 *.pem

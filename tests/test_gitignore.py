@@ -8,7 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PRIVATE = ("profile.json", "profile.backup.json", "old/profile.json", ".env", ".env.local", "data/seek.db", "data/offers/1.pdf",
            "seek.db", "seek.db.before-roles", "private/notes.md", "Resume.pdf", "resume.md", "offer.txt", "offer letter.pdf",
-           "Connections.csv", "digest.md", "page.html", "gmail_token.json", "client_secret_1.json", "MEMORY.md",
+           "Connections.csv", "changes.json", "profile.json.bak", "digest.md", "page.html", "gmail_token.json", "client_secret_1.json", "MEMORY.md",
            ".claude/settings.local.json")
 PUBLIC = ("profile.example.json", "personas/maya-new-grad-engineer/profile.json", ".env.example", "seek/ui.html",
           "seek/offers.py", ".claude/skills/offers/SKILL.md", "seek/fonts/OFL.txt", "README.md")
