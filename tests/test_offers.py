@@ -104,6 +104,83 @@ class Letters(Case):
         self.assertEqual((offers.every(self.conn), self.letters(), original.is_file()), ([], [], True))
 
 
+class Private(Case):
+    def setUp(self):
+        super().setUp()
+        self.offer = offers.save(self.conn, None, {"company": "Acme", "base": 181500, "sign_on": 25000, "notes": "keep this quiet"})
+
+    def test_the_page_is_not_given_amounts_until_asked(self):
+        for full in (False, True):
+            sent = json.dumps(ui.state(self.conn, full=full))
+            for secret in ("181500", "25000", "keep this quiet"):
+                self.assertNotIn(secret, sent)
+        self.assertEqual(ui.state(self.conn)["offers"][0]["terms"], True)
+        self.assertEqual(ui.state(self.conn, full=True)["offers"], [], "a snapshot may be passed on")
+
+    def test_a_draft_that_repeats_one_is_noticed(self):
+        for said in ("I have $181,500 elsewhere", "at 181.5k base", "a 25K sign-on", "206500 in year one"):
+            self.assertTrue(offers.amounts_in(self.conn, said), said)
+        for said in ("I cut build time by 40%", "served 250000 users in 2025", "call v1.25000", ""):
+            self.assertEqual(offers.amounts_in(self.conn, said), [], said)
+
+    def test_the_command_refuses_such_a_draft(self):
+        ids = support.seed(self.conn)
+        self.conn.execute("UPDATE jobs SET description = 'A job.'")
+        self.conn.commit()
+        command = ["draft", str(ids["strong"]), str(ids["jane"]), "--subject", "Hello", "--body"]
+        with contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaisesRegex(SystemExit, "private"):
+                cli.main(command + ["I already hold 181,500."])
+            self.assertIn("A draft", self.conn.execute("SELECT body FROM outreach").fetchone()[0])
+            self.assertEqual(cli.main(command + ["I would like to talk."]), 0)
+
+    def test_an_offer_changes_no_score(self):
+        support.seed(self.conn)
+        before = ui.state(self.conn)["matches"]
+        self.assertTrue(before)
+        offers.save(self.conn, self.offer, {"base": 900000})
+        self.assertEqual(ui.state(self.conn)["matches"], before)
+
+
+class OnThePage(Case):
+    def setUp(self):
+        super().setUp()
+        self.server, _ = ui.make_server(0)
+        self.port = self.server.server_address[1]
+        self.token = self.server.RequestHandlerClass.token
+        threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+
+    def request(self, method, path, body=None, **headers):
+        link = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        self.addCleanup(link.close)
+        link.request(method, path, body=body, headers=headers)
+        response = link.getresponse()
+        return response.status, json.loads(response.read().decode("utf-8"))
+
+    def test_a_letter_is_dropped_read_shown_and_removed(self):
+        token = {"X-Seek-Token": self.token}
+        before = ui.mark(self.conn)
+        status, data = self.request("POST", "/api/offers", PDF, **token, **{"X-File-Name": "My%20offer%20%E2%9C%93.pdf"})
+        self.assertEqual((status, data["state"]["offers"][0]["letter_name"]), (200, "My offer ✓.pdf"))
+        self.assertNotIn("letter_path", data["state"]["offers"][0])
+        self.assertNotEqual(ui.mark(self.conn), before, "an open page notices")
+        offers.save(self.conn, 1, {"base": 181500})
+        self.assertEqual(self.request("GET", "/api/offer?id=1")[1]["offer"]["base"], 181500)
+        self.assertEqual(self.request("GET", "/api/offer?id=2")[0], 404)
+        status, data = self.request("POST", "/api/action", json.dumps({"kind": "offer_remove", "offer": 1}), **token)
+        self.assertEqual((status, data["state"]["offers"], self.letters()), (200, [], []))
+
+    def test_only_this_page_may_drop_one_and_only_a_pdf(self):
+        for headers in ({}, {"X-Seek-Token": "wrong"}, {"X-Seek-Token": self.token, "Origin": "https://attacker.example"}):
+            self.assertEqual(self.request("POST", "/api/offers", PDF, **headers)[0], 403)
+        status, data = self.request("POST", "/api/offers", b"<html>", **{"X-Seek-Token": self.token})
+        self.assertEqual(status, 400)
+        self.assertIn("not a PDF", data["error"])
+        self.assertEqual(offers.every(self.conn), [])
+
+
 class Command(Case):
     def run_(self, *args):
         with contextlib.redirect_stdout(io.StringIO()) as out:
