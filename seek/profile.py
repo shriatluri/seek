@@ -62,7 +62,11 @@ _NEW_GRAD = re.compile(
 _INTERN = re.compile(r"(?i)\b(intern|interns|internship|co-?op|apprentice\w*|working student)\b")
 _ABROAD = re.compile(
     r"(?i)\b(india|canada|europe|emea|apac|latam|uk|united kingdom|london|berlin|germany|france|paris|"
-    r"amsterdam|netherlands|spain|portugal|poland|ireland|dublin|israel|tel aviv|singapore|japan|tokyo|"
+    r"amsterdam|netherlands|munich|hamburg|barcelona|madrid|lisbon|milan|italy|vienna|austria|prague|warsaw|krakow|"
+    r"copenhagen|denmark|oslo|norway|helsinki|finland|bucharest|romania|tallinn|estonia|istanbul|turkey|taipei|taiwan|"
+    r"shanghai|beijing|shenzhen|hong kong|bangkok|thailand|vietnam|jakarta|indonesia|manila|philippines|mumbai|delhi|"
+    r"pune|chennai|gurgaon|gurugram|noida|buenos aires|argentina|bogota|colombia|chile|lagos|nigeria|nairobi|kenya|"
+    r"spain|portugal|poland|ireland|dublin|israel|tel aviv|singapore|japan|tokyo|"
     r"australia|sydney|brazil|mexico|toronto|vancouver|montreal|bangalore|bengaluru|hyderabad|cet|gmt|"
     r"switzerland|zurich|sweden|stockholm|china|korea|seoul|dubai|uae|africa|asia)\b")
 _HOME = re.compile(

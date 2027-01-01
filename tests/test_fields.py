@@ -46,5 +46,13 @@ class Roles(unittest.TestCase):
             self.assertEqual(score(title, prof)[0], 0, title)
 
 
+class Places(unittest.TestCase):
+    def test_a_city_abroad_is_not_remote_work(self):
+        prof = profile(roles=["software engineer"], levels=["new_grad"], locations=["Remote"])
+        for city in ("Taipei", "Barcelona", "Hong Kong", "Buenos Aires"):
+            _, reasons = score_job({"title": "Software Engineer", "company": "Acme", "location": city, "remote": True}, prof)
+            self.assertIn(f"location: {city} (outside the US)", reasons)
+
+
 if __name__ == "__main__":
     unittest.main()
