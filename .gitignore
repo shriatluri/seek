@@ -1,11 +1,55 @@
-# Personal and local state. None of this belongs in a public repo.
-/profile.json
-.env
-data/
-MEMORY.md
-threads.json
-.lock
+# Anything about a person stays on their computer. If you are not sure about a file, it belongs here.
 
+# Your profile, settings, database, offers, drafts
+profile*.json
+!/profile.example.json
+!/personas/*/profile.json
+.env
+.env.*
+!/.env.example
+data/
+*.db
+*.db-*
+*.db.*
+*.sqlite*
+
+# A folder for anything else of yours: notes, your own agent's setup, research
+private/
+
+# Documents you might drop here for an agent to read, and what seek writes when asked
+*.pdf
+*.doc
+*.docx
+*.pages
+*.rtf
+*.eml
+*.mbox
+*.csv
+*.xlsx
+*.zip
+/resume*
+/offer*
+/digest*
+/*.html
+/*.txt
+
+# Keys and sign-ins
+*.pem
+*.key
+*token*.json
+*secret*.json
+*credentials*.json
+
+# An agent's own memory and settings
+MEMORY.md
+CLAUDE.local.md
+.claude/settings.local.json
+threads.json
+taste.md
+
+# Leftovers
+.lock
+*.log
 __pycache__/
 *.pyc
 .pytest_cache/
