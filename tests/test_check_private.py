@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from tests import support  # noqa: F401 - isolates the environment
 from scripts import check_private
@@ -53,6 +54,24 @@ class Check(unittest.TestCase):
         self.assertEqual(check_private.ignored(self.root), [])
         git("add", "-f", "profile.json")
         self.assertEqual([line.split(":")[0] for line in check_private.ignored(self.root)], ["profile.json"])
+
+    def test_keys_phone_numbers_and_the_committer_are_looked_at(self):
+        text = "key = ghp_" + "a" * 36 + "\ncall 212-" + "867-5309\ncall 212-555-0100, id 2027-01-01, 1.3.0"
+        ours = "1+j@users.noreply.github.com"
+        problems = check_private.check({"a.md": text}, [("d" * 40, f"{ours} j@mail.example", "x"), ("e" * 40, f"{ours} {ours}", "x")], {})
+        self.assertEqual([line.split(": ")[0] for line in problems], ["a.md:1", "a.md:2", "commit dddddddd"])
+
+    @unittest.skipUnless(shutil.which("git"), "needs git")
+    def test_what_a_commit_added_counts_after_it_was_taken_out(self):
+        def git(*args):
+            subprocess.run(["git", "-c", "user.name=x", "-c", "user.email=x@users.noreply.github.com", *args], cwd=str(self.root), check=True)
+        git("init", "-q")
+        for text in ("Jordan Testcase", "nobody"):
+            (self.root / "a.md").write_text(text + "\n", encoding="utf-8")
+            git("add", "a.md")
+            git("commit", "-q", "-m", "x")
+        with mock.patch.object(check_private, "ROOT", self.root):
+            self.assertIn("Jordan Testcase", check_private.added()["unpushed change to a.md"])
 
     def test_an_ordinary_change_passes(self):
         self.assertEqual(check_private.check({"README.md": "Works at Uber. Path: ~/.seek, /Users/you/x"},
