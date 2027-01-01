@@ -85,5 +85,18 @@ class ConnectTests(unittest.TestCase):
         self.assertEqual(len(net.tries), 2)
 
 
+class BoardOrderTests(unittest.TestCase):
+    def test_boards_waiting_longest_are_read_first(self):
+        conn = support.fresh_db()
+        for name, stamp in (("Alpha", "2027-01-02T00:00:00Z"), ("Beta", None), ("Gamma", "2027-01-01T00:00:00Z")):
+            conn.execute("INSERT INTO boards (ats, token, company_name, last_scan) VALUES ('ashby', ?, ?, ?)",
+                         (name.lower(), name, stamp))
+        seen = []
+        with mock.patch.object(pipeline.ats, "list_jobs", lambda ats, token, name=None: seen.append(name) or []):
+            pipeline._scan_boards(conn, support.PROFILE, lambda message: None)
+        self.assertEqual(seen, ["Beta", "Gamma", "Alpha"])
+        self.assertTrue(all(row["last_scan"] > "2027" for row in db.rows(conn, "SELECT last_scan FROM boards")))
+
+
 if __name__ == "__main__":
     unittest.main()

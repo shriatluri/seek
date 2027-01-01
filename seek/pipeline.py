@@ -285,7 +285,9 @@ def auto_watch(conn: sqlite3.Connection, profile: Dict[str, Any], limit: int = A
 
 def _scan_boards(conn: sqlite3.Connection, profile: Dict[str, Any], say: Callable[[str], None]) -> Dict[str, Any]:
     total: Dict[str, Any] = {"seen": 0, "kept": 0, "new": 0, "new_ids": [], "closed": 0, "failed": []}
-    boards = db.rows(conn, "SELECT * FROM boards WHERE enabled = 1 ORDER BY company_name")
+    # Longest unread first, so a scan that gets stopped leaves different boards for the next one.
+    boards = db.rows(conn, "SELECT * FROM boards WHERE enabled = 1 "
+                           "ORDER BY last_scan IS NOT NULL, last_scan, company_name")
     for board in boards:
         try:
             raw = ats.list_jobs(board["ats"], board["token"], board["company_name"])
