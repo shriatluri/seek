@@ -5,21 +5,17 @@ description: First-time setup of seek, the startup job-search toolkit - create t
 
 # Set up seek
 
-The operator answers a few questions in one message or two; you do everything else. They watch it happen
-on their page, which shows three steps (you, the job boards, your matches) and turns into their
-dashboard when the first scan is done. There is no account to sign up for: theirs is a profile and a
-database on this computer.
+The operator answers one message; you do everything else. Aim for matches on their screen within two minutes
+of that answer. Their page shows three steps (you, the job boards, your matches) and turns into their
+dashboard on its own as soon as the first matches are in. There is no account to sign up for: theirs is
+a profile and a database on this computer.
 
 If they only asked to open seek, run `seek open`, say where the page is, and stop.
 
 Otherwise `seek setup` shows each step and what is next. Start at the first one not done; never redo one.
+Everything you need is on this page: do not read seek's code or other files to work out the format.
 
-1. **Open the page.** `seek open`, then `seek doctor`. Python, the database and the network must pass. The
-   profile fails until step 2, and lines marked `off` are optional: do not bring them up now. If a command
-   cannot reach the network or write its files, your own sandbox is probably blocking it; ask the operator
-   to allow network access and writes to the seek folder.
-
-2. **Create the profile.** Ask for everything in one message, in about this shape, and wait:
+1. **Open the page and ask.** `seek open`, then ask for everything in one message, in about this shape:
 
    > Your page is open and fills in as we go. To start I need two things:
    > 1. Your resume: a file path, or paste it. (LinkedIn saved as a PDF helps too, if you have it.)
@@ -29,27 +25,65 @@ Otherwise `seek setup` shows each step and what is next. Start at the first one 
    >
    > It all stays on this computer, apart from what I read to help you.
 
-   Then follow the `build-profile` skill, but only as far as a first scan needs: name, roles, level,
-   cities, and three lines on their best work in the resume's own words. Merge what the resume says as
-   soon as you have read it, so the page shows it. Show the three lines and ask for a yes before you
-   merge them, and ask only about what is still missing. If they have no resume at hand, just talk.
-   Do not search their files for one.
+   If they already told you some of it, ask only for the rest. If they have no resume at hand, just talk; the
+   scan needs only a name, roles, a level and places. Do not search their files for a resume.
 
-3. **Scan.** As soon as the profile step is done, start `seek scan --quiet --json` in the background and
-   say so in one line: the page shows its progress, all of it takes several minutes, and the first
-   matches appear within a few. If you cannot run things in the background, or long commands are cut
-   off, go one source at a time: `seek scan --sources simplify`, then `hn`, `yc`, `vc`, `boards`.
-   While it runs, go on with the questions `seek profile check` still has, three at most in a message. Stop
-   when they have had enough; a profile with gaps works.
+2. **Save the profile.** One command, with what they gave you in this shape. Leave out what they did not
+   say, and never fill a gap with a guess:
 
-4. **Hand over.** When the scan is done, `seek open`. Name the best three matches, each with why it fits and
-   one honest doubt, as the `find-jobs` skill says, and ask if the order looks right. If not, fix the
-   targets. Then close with what they can do, in a few lines:
+   ```sh
+   seek profile merge - <<'END'
+   {
+     "name": "...", "location": "City, ST", "graduation": "May 2027", "start_date": "2027-06",
+     "headline": "...", "links": {"site": "", "github": "", "linkedin": ""},
+     "education": [{"school": "...", "degree": "...", "field": "...", "end": "2027-05"}],
+     "experience": [{"company": "...", "title": "...", "kind": "full_time", "start": "2024-03", "end": "2026-08",
+                     "highlights": [{"text": "their words, number kept", "skills": ["..."], "tags": ["..."]}]}],
+     "projects": [{"name": "...", "summary": "...", "highlights": [{"text": "...", "tags": ["..."]}]}],
+     "targets": {"roles": ["product designer", "founding designer"], "levels": ["experienced"], "years": 4,
+                 "locations": ["New York", "NYC", "Brooklyn"], "remote_ok": true, "us_only": true,
+                 "interests": ["healthcare"], "skills": ["Figma"]},
+     "exclude": {"title": [], "companies": [], "keywords": []},
+     "preferences": {"summary": "what they want, in their words"},
+     "sources": [{"kind": "resume", "ref": "resume.pdf", "read_on": "2027-01-01"}]
+   }
+   END
+   ```
+
+   - `roles`: lower-case phrases found in job titles. Give the usual names for the same job too (`backend
+     engineer`, `software engineer`, `founding engineer`), only for work they asked for.
+   - `levels`: `intern`, `new_grad`, `experienced`; `years` is a whole number and goes with `experienced`.
+   - `locations`: how postings write the city, short forms included (`San Francisco`, `SF`, `Bay Area`).
+   - `us_only`: false only if they want jobs abroad. `interests` are words from a company's description.
+   - `exclude`: what they ruled out. For `new_grad` or `intern`, also put the titles above their level in
+     `title` (`senior`, `staff`, `principal`, `lead`, `manager`, `director`, `head`, `vp`) and tell them so.
+   - `kind`: `internship`, `full_time`, `part_time`, `founder`, `research`, `contract`, `other`.
+
+3. **Scan at once.** Do not wait for more answers. Start `seek scan --quiet --json` in the background and say
+   so in one line: the page opens on the first matches in under a minute, and the whole scan takes a few. If
+   you cannot run things in the background, or long commands are cut off, go one source at a time:
+   `seek scan --sources simplify,hn`, then `yc`, then `vc,boards`.
+
+4. **While it runs, finish the profile.** Show them three lines on their best work, in the resume's own words,
+   and ask for a yes; drafts use these in their name, so merge them only after it, as
+   `{"pitch": {"intro": "I am ...", "proof": [{"text": "I ...", "tags": ["..."]}]}}`. Then ask what
+   `seek profile check` still has, three questions at most in a message. Stop when they have had enough; a
+   profile with gaps works.
+
+5. **Hand over.** When the scan is done, name the best three matches, each with why it fits and one honest
+   doubt, as the `find-jobs` skill says, and ask if the order looks right. If not, fix the targets. Then
+   close with what they can do, in a few lines:
    - On the page: shortlist what they like, skip what they don't. `seek` in a terminal, or asking you to
      "open seek", brings it back.
    - To you: "find me jobs", "how good is <company>", "who do I contact about <posting>".
    - One offer, not done unasked: your own picks every weekday morning (the `live-rankings` skill), if you
      can run on a schedule.
+
+## If something does not work
+
+`seek doctor` checks Python, the profile, the database and the network; lines marked `off` are optional, so do
+not bring them up now. If a command cannot reach the network or write its files, your own sandbox is probably
+blocking it; ask the operator to allow network access and writes to the seek folder.
 
 ## Do not
 
