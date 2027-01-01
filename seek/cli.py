@@ -10,7 +10,7 @@ from typing import Any, Dict, List, Optional
 
 from . import __version__, company as company_mod
 from . import config, db, facts as facts_mod, gmail, http, outreach, pipeline, profile as profile_mod, profile_doc
-from . import picks, quality, report, track, ui
+from . import live, picks, quality, report, track, ui
 from .emails import dns, smtp, waterfall
 from .people import PERSON_ROLE_HELP, classify_title, finder, rank_for_job
 from .sources import ats, vc
@@ -195,7 +195,16 @@ def cmd_scan(args: argparse.Namespace) -> int:
     conn = db.connect()
     prof = profile_mod.load()
     sources = [s.strip() for s in args.sources.split(",") if s.strip()]
-    results = pipeline.scan(conn, prof, sources, yc_limit=args.yc_limit, max_age_days=args.max_age, log=_log(args))
+    say, progress = _log(args), live.ScanProgress(sources)
+
+    def log(message: str) -> None:
+        say(message)
+        progress.note(message)
+
+    try:
+        results = pipeline.scan(conn, prof, progress, yc_limit=args.yc_limit, max_age_days=args.max_age, log=log)
+    finally:
+        progress.finish()
     floor = int((prof.get("targets") or {}).get("min_score") or 55)
     new_ids = [i for stats in results.values() for i in stats.get("new_ids", [])]
     fresh = [j for j in report.list_jobs(conn, min_score=floor, limit=500) if j["id"] in set(new_ids)]
