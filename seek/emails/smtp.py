@@ -47,6 +47,9 @@ def available() -> bool:
     return config.get_bool("SEEK_SMTP_VERIFY", True)
 
 
+NO_NAME = "[127.0.0.1]"      # what mail programs say when a computer has no public name; its real name may hold yours
+
+
 def verify(domain: str, emails: List[str], mx: List[Tuple[int, str]], stop_on_valid: bool = True,
            timeout: float = 12) -> Dict[str, object]:
     """Probe addresses on one domain in a single session.
@@ -57,13 +60,13 @@ def verify(domain: str, emails: List[str], mx: List[Tuple[int, str]], stop_on_va
     results: Dict[str, str] = {email: UNKNOWN for email in emails}
     if not mx:
         return {"accept_all": None, "results": {e: INVALID for e in emails}, "detail": "domain has no MX record"}
-    helo = config.get("SEEK_SMTP_HELO", "") or socket.getfqdn() or "localhost"
+    helo = config.get("SEEK_SMTP_HELO", "") or NO_NAME
     sender = config.get("SEEK_SMTP_FROM", "")
     last_error = "no mail server answered"
     for _, host in mx[:2]:
         server: Optional[smtplib.SMTP] = None
         try:
-            server = smtplib.SMTP(host, 25, timeout=timeout)
+            server = smtplib.SMTP(host, 25, local_hostname=helo, timeout=timeout)
             server.ehlo(helo)
             if server.has_extn("starttls"):
                 try:
