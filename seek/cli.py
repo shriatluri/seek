@@ -912,8 +912,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     if not getattr(args, "func", None):
-        parser.print_help()
-        return 2
+        if sys.stdout.isatty():
+            args.func = cmd_open        # `seek` on its own, typed by a person
+        else:
+            parser.print_help()
+            return 2
     config.load_env()
     try:
         return int(args.func(args) or 0)
