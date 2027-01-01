@@ -63,7 +63,7 @@ Scanning is free: no keys, no credits.
   `jobs.accel.com`); `seek vcs list` shows the firms already read. If the command says the
   page is not a board it can read, watch the firm's companies one by one with `boards add`.
 - A role they found elsewhere: `seek add <posting-url>`, or
-  `seek add --company "<name>" --title "<role>" --url <link>` when the page cannot be read.
+  `seek add <link> --company "<name>" --title "<role>"` when the page cannot be read.
 - Results are off (wrong level, wrong city, noisy titles): ask, then change the target with
   `seek profile set <field.path> <value>`, which re-scores. Say what you changed and why.
 
