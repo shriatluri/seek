@@ -106,7 +106,7 @@ about you. It holds a record of you (education, each role and project with its h
 skills, what you want and what rules a job out) and the working parts derived from it
 (target roles and locations, exclusions, the pitch).
 
-The intended way to fill it is the `build-profile` skill in Claude Code: give it your resume
+The intended way to fill it is the `build-profile` skill in your agent: give it your resume
 and your LinkedIn profile saved as a PDF, and it reads both, shows you what it understood,
 then asks the questions no document answers. Under it are three commands anyone can use:
 
@@ -249,13 +249,17 @@ accept everything. Paid calls run only after the free steps fail, stop at a dail
 (10 credits per provider unless you change it), and are listed by `seek ledger`. `--free`
 forbids them for one run.
 
-## Using it from Claude Code
+## Using it from an agent
 
-Open the checkout in Claude Code. `CLAUDE.md` gives the rules, and three skills in
-`.claude/skills/` carry the procedures:
+After `seek install` the skills work from any folder. Opening the checkout itself works too:
+`CLAUDE.md` (also `AGENTS.md`) gives the rules, and `.claude/skills/` (also `.agents/skills/`) the
+procedures. Installed copies have `seek-` in front of the name and carry the rules with them.
 
+- `setup`: first-time setup, from nothing to the first matches.
 - `build-profile`: resume, LinkedIn and a conversation in; a complete profile out.
 - `find-jobs`: scan, triage the shortlist, report.
+- `rate-companies`: look up companies little is known about and store sourced facts.
+- `live-rankings`: the agent's own picks, beside the score.
 - `reach`: one posting to people, addresses and rewritten drafts.
 - `track`: record sends, replies and status; report where things stand.
 
