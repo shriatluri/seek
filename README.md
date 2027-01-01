@@ -131,7 +131,7 @@ done it shows the setup steps instead; while a scan or your agent is at work it 
 - **Outreach**: everyone you have a draft for or have written to. Read and edit a draft, then
   send it from the page with your Gmail (below), or copy it into your own mail and press
   "I sent it". Later record a reply, no reply or a bounce.
-- **Profile**: what seek knows about you and what it is still missing.
+- **Profile**: what seek knows about you and what it is still missing, and any offers you hold.
 
 Open a role for its people (and how sure each address is), why it fits, its text and your notes.
 Open a company for each part of its score with the evidence and a link to where it came from.
@@ -143,6 +143,15 @@ The page never edits the profile, and sends mail only as described below. It is 
 forward the port: `ssh -L 8765:127.0.0.1:8765 you@server`, run `seek ui --no-open` there, and
 open `http://127.0.0.1:8765/` here. `seek ui --export page.html` writes a read-only snapshot;
 it contains your profile and contacts, so treat it like `profile.json`.
+
+### Offers you already hold
+
+Optional. Drop an offer letter (PDF) on the Profile tab, or tell your agent the terms. The page keeps the
+file in `data/offers/`; say "read my offer letter" and your agent records what it says after showing you.
+From then on it can answer "is this worth giving up my offer for?" and the page counts down to the day you
+have to decide. An offer changes no score. Its amounts stay hidden on the page until you click, are left
+out of snapshots, and a draft that repeats one is refused. Your agent does read them, like the rest of
+your profile.
 
 ### Sending from the page
 
