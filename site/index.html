@@ -21,6 +21,7 @@
 <header class="top">
   <a class="brand" href="/">seek</a>
   <nav>
+    <a href="https://github.com/shriatluri/seek/tree/main/personas">Who it is for</a>
     <a href="https://github.com/shriatluri/seek">GitHub</a>
     <button class="icon" id="theme" type="button" aria-label="Switch between light and dark">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path class="sun" d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/><path class="moon" d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>
@@ -30,59 +31,49 @@
 
 <main>
   <h1>Your coding agent finds you a startup job.</h1>
-  <p class="lede">Openings that fit you, who to write to, and a first draft. You press Send.</p>
+  <p class="lede">Openings that fit you, who to write to, and a first draft.</p>
 
   <div class="install">
-    <code id="command">curl -fsSL https://seek-pi.vercel.app/install | sh</code>
+    <code id="command">curl -fsSL <span>https://seek-pi.vercel.app/install</span> | sh</code>
     <button class="btn primary" id="copy" type="button">Copy</button>
   </div>
   <p class="mono under">macOS and Linux. Works with Claude Code, Codex, Cursor and Gemini CLI.</p>
 
-  <section>
-    <h2>Jobs that fit</h2>
-    <div class="row">
-      <div class="head"><p class="name">Larkfield</p><span class="marks"><span class="strip" role="img" aria-label="Investors 96, talent 90, product-market fit 77, numbers 65, momentum unknown, upside 87"><i style="height:96%"></i><i style="height:90%"></i><i style="height:77%"></i><i style="height:65%"></i><i class="none"></i><i style="height:87%"></i></span><span class="score">77</span></span></div>
-      <p class="about">Farms already pay for it, the CEO has done this before, and it is hiring new grads on purpose.</p>
-      <p class="about">Doubt: 34 people is small, so ask who would mentor you.</p>
-      <p class="role">Software Engineer, New Grad</p>
-      <p class="mono">New York, NY · $135K to $160K · 2 days ago</p>
-    </div>
-  </section>
-
-  <section>
-    <h2>Who to write to</h2>
-    <div class="row">
-      <p class="name">Rosa Delgado</p>
-      <p class="about">Co-founder and CEO</p>
-      <p class="addr"><span>rosa@larkfield.example</span><span><i class="dot good"></i>published by the company</span></p>
-    </div>
-    <div class="row">
-      <p class="name">Ben Okoro</p>
-      <p class="about">Talent Partner</p>
-      <p class="addr"><span>ben@larkfield.example</span><span><i class="dot warn"></i>likely, not confirmed</span></p>
-    </div>
-  </section>
-
-  <section>
-    <h2>A first draft</h2>
-    <div class="row letter">
-      <p>Hi Rosa,</p>
-      <p>I saw Larkfield is hiring for the Software Engineer, New Grad role, and since you are building the team I wanted to reach you directly. I am a computer science senior at Example State, graduating in May. I cut checkout page load from 3.1 to 1.2 seconds as an intern.</p>
-      <p>Would a 15-minute call next week make sense?</p>
-      <p>Maya Torres</p>
-    </div>
-    <p class="mono under">Sample data. Maya, Larkfield and its people are invented.</p>
-  </section>
-
-  <section>
-    <h2>Yours</h2>
-    <p class="say">Your resume, matches and drafts are files on your computer. There is no account, and it is free and open source.</p>
-  </section>
+  <ol class="flow" id="flow" tabindex="0" aria-label="How it works, in four steps">
+    <li>
+      <h2>Tell your agent</h2>
+      <div class="show">
+        <p class="said">New grad software roles, New York or San Francisco. No ad tech.</p>
+      </div>
+    </li>
+    <li>
+      <h2>It finds jobs that fit</h2>
+      <div class="show">
+        <p class="job"><span>Larkfield</span><span class="strip" aria-hidden="true"><i style="height:96%"></i><i style="height:90%"></i><i style="height:77%"></i><i style="height:65%"></i><i class="none"></i><i style="height:87%"></i></span><b>77</b></p>
+        <p class="job"><span>Quillbee</span><span class="strip" aria-hidden="true"><i style="height:82%"></i><i style="height:95%"></i><i style="height:81%"></i><i style="height:66%"></i><i class="none"></i><i style="height:76%"></i></span><b>75</b></p>
+        <p class="job"><span>Tidewell</span><span class="strip" aria-hidden="true"><i style="height:92%"></i><i style="height:62%"></i><i style="height:53%"></i><i style="height:64%"></i><i style="height:76%"></i><i style="height:85%"></i></span><b>68</b></p>
+      </div>
+    </li>
+    <li>
+      <h2>And who to write to</h2>
+      <div class="show">
+        <p class="who">Rosa Delgado, CEO<span><i class="dot good"></i>published address</span></p>
+        <p class="who">Ben Okoro, Talent<span><i class="dot warn"></i>likely, not confirmed</span></p>
+      </div>
+    </li>
+    <li>
+      <h2>You press Send</h2>
+      <div class="show">
+        <p class="draft">Hi Rosa, I saw Larkfield is hiring new grads. I cut checkout page load from 3.1 to 1.2 seconds as an intern.</p>
+        <span class="send" aria-hidden="true">Send</span>
+      </div>
+    </li>
+  </ol>
 </main>
 
 <footer>
-  <a href="https://github.com/shriatluri/seek">Source</a>
-  <a href="https://github.com/shriatluri/seek/tree/main/personas">Who it is for</a>
+  <p>Your resume and drafts are files on your computer. Free and open source.</p>
+  <p class="mono">Sample data, invented people. <button class="again" id="again" type="button">Replay</button></p>
 </footer>
 <script src="page.js"></script>
 </body>
