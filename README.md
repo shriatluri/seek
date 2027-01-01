@@ -33,7 +33,7 @@ designer, a marketer or a teacher changing careers. It needs no keys and touches
 
 There is no account and no sign-up: your profile and database are files on your computer, and your agent
 sees what it reads from them. The installer needs git and Python 3.9+ on macOS or Linux (WSL on Windows).
-It puts seek in `~/.seek`, links the command at `~/.local/bin/seek`, and adds seven skills named
+It puts seek in `~/.seek`, links the command at `~/.local/bin/seek`, and adds eight skills named
 `seek-...` to each agent it finds. Run it again to update; your profile and data are kept.
 
 | | |
@@ -223,6 +223,7 @@ hosts block; `seek doctor` reports which you have. Without it, pattern addresses
 | | |
 |---|---|
 | `seek demo [maya\|andre\|nina\|sam] [--step]` | Watch it work with invented people and companies |
+| `seek offer` | Offers you already hold: add a letter, record the terms, see the day to decide by |
 | `seek setup` | Watch the starter sources, then show what is left to set up |
 | `seek scan [--sources yc,hn,simplify,vc,boards]` | Read sources, score, store matches |
 | `seek jobs [--status new] [--since DAYS] [--company X] [--roles N] [--flat]` | List postings by company, roles under each |
@@ -271,6 +272,7 @@ procedures. Installed copies have `seek-` in front of the name and carry the rul
 - `live-rankings`: the agent's own picks, beside the score.
 - `reach`: one posting to people, addresses and rewritten drafts.
 - `track`: record sends, replies and status; report where things stand.
+- `offers`: read an offer letter and weigh other jobs against it.
 
 ## Rules built in
 
@@ -293,6 +295,7 @@ seek/quality.py  how good a company is; seek/facts.py holds the sourced facts it
 seek/install.py  adding the skills to coding agents; first-time setup
 seek/live.py     the page in the background, and a scan's progress
 seek/fields.py   what kind of work is wanted, and what that changes
+seek/offers.py   offers already held, kept out of scores and drafts
 seek/demo.py     the demo; its invented people and companies are in seek/demo.json
 seek/cli.py      the commands
 ```
