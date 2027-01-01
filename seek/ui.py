@@ -25,6 +25,7 @@ import html
 import json
 import os
 import secrets
+import socketserver
 import sqlite3
 import time
 import urllib.parse
@@ -453,12 +454,21 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(500, {"ok": False, "error": str(err)})
 
 
+class _Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def server_bind(self) -> None:
+        """Without the base class's search for this machine's name. Nothing here uses the name, and where the
+        resolver is slow (18 seconds on one Mac) the page does not answer until the search is over."""
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 def make_server(port: int = DEFAULT_PORT, db_path: Optional[str] = None) -> Tuple[ThreadingHTTPServer, str]:
     """A server bound to the loopback address. Port 0 picks a free one. Returns (server, url)."""
     token = secrets.token_urlsafe(32)
     handler = type("Handler", (_Handler,), {"token": token, "db_path": db_path, "stamp": live.code_stamp(), "seen": None})
-    server = ThreadingHTTPServer(("127.0.0.1", port), handler)
-    server.daemon_threads = True
+    server = _Server(("127.0.0.1", port), handler)
     bound = server.server_address[1]
     handler.allowed_hosts = (f"127.0.0.1:{bound}", f"localhost:{bound}")
     return server, f"http://127.0.0.1:{bound}/"
