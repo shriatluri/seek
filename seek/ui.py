@@ -385,14 +385,14 @@ class _Handler(BaseHTTPRequestHandler):
             elif path == "/api/state":
                 with closing(db.connect(self.db_path)) as conn:
                     self._json(200, {"ok": True, "state": state(conn)})
-            elif path in ("/api/job", "/api/company"):
+            elif path in ("/api/job", "/api/company", "/api/offer"):
                 number = (query.get("id") or [""])[0]
                 if not (number.isascii() and number.isdigit() and len(number) < 16):
                     self._json(400, {"ok": False, "error": "id must be a whole number"})
                     return
                 with closing(db.connect(self.db_path)) as conn:
                     try:
-                        found = detail(conn, **{"job_id" if path == "/api/job" else "company_id": int(number)})
+                        found = {"offer": offers.get(conn, int(number))} if path == "/api/offer" else detail(conn, **{"job_id" if path == "/api/job" else "company_id": int(number)})
                     except ValueError as err:
                         self._json(404, {"ok": False, "error": str(err)})
                         return
