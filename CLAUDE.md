@@ -49,7 +49,7 @@ purpose; `seek show <id> --json` and `seek context <id>` carry the full text.
 ## Working on the code
 
 - Layout: `seek/sources/` (job sources), `seek/people/` (who to contact), `seek/emails/`
-  (address finding and checking), `seek/pipeline.py` (the two workflows), `seek/cli.py`.
+  (address finding and checking), `seek/scan.py` (reading the sources), `seek/pipeline.py` (scoring, storing, and `reach`), `seek/cli.py`.
   `seek/profile.py` scores postings against the profile, and `seek/investors.py` rates who
   backs the company from `seek/investor_tiers.json`. `seek/quality.py` turns the facts in
   `seek/facts.py` into a company's score (pure: no network, no clock but `now`); an unknown part is
@@ -64,8 +64,12 @@ purpose; `seek show <id> --json` and `seek context <id>` carry the full text.
   `seek-<name>`, adding the command's full path and the rules section above (its heading is looked up, so
   keep it). It replaces and removes only files that hold its mark. Write skills so they read the same
   from any folder, and keep `: ` out of their descriptions. `AGENTS.md` and `.agents/skills` are links.
+- `seek/scan.py` reads every source at the same time, each on its own thread. `read` runs on that thread and
+  only fetches; everything that touches the database runs on the caller's. Keep that. Speed never comes
+  out of the spacing `http` keeps per host: more threads may ask more sites at once, never one site more often. Store a
+  posting when it is seen and fetch its text afterwards, so the page has something to show in seconds.
 - `seek/live.py` keeps the page running in the background (`seek open`) and passes a scan's progress to it
-  through `data/scan.json`. Until `last_scan` is set the page shows the setup steps. An open page asks
+  through `data/scan.json`. Until a few matches are in, or `last_scan` is set, the page shows the setup steps. An open page asks
   `/api/progress` every few seconds, so keep that cheap; it reloads when `ui.mark` changes.
 - `seek/offers.py` holds offers in hand. They are private: they change no score, the page is sent no amount
   until one is opened, a snapshot leaves them out, and `seek draft` refuses a text that repeats an amount.
@@ -88,7 +92,7 @@ purpose; `seek show <id> --json` and `seek context <id>` carry the full text.
   cap, one at a time) are the reason sending is allowed at all; do not loosen them, and never
   call `gmail.send` from the CLI, the pipeline or a test without a fake.
 - Every source returns postings in the shape documented in `seek/sources/__init__.py`.
-  A new source is one module that returns that shape plus a line in `pipeline.scan`.
+  A new source is one module that returns that shape plus a `Source` class in `seek/scan.py`.
 - A posting that lives on a Greenhouse, Lever, Ashby or Workable page gets the uid
   `<ats>:<board>:<job id>` whichever source found it (`vc.job_uid`). Keep that true in new
   sources, or the same opening is stored twice.
