@@ -700,6 +700,7 @@ function tabToday() {
   const drafts = S.outreach.filter((o) => o.status === "drafted" && o.body);
   const bare = S.pipeline.filter((j) => j.status === "shortlisted" && !(j.people || []).length);
   const out = [h("h1", null, "Today"), h("p", { class: "lede mono" }, (S.scan ? scanLine().toLowerCase() : "last scan " + when(S.last_scan)) + " · " + num(S.stored.open) + " open postings"),
+    S.stored.total && !S.statuses.some((status) => status !== "new" && S.counts[status]) ? h("p", { class: "lede big" }, "Shortlist what you like and skip what you don't. Then ask your agent \u201cwho do I contact about\u2026\u201d and it finds the people and drafts a note.") : null,
     h("div", { class: "stats" }, stat("To review", S.matches_total, "matches"), stat("Shortlisted", inPipeline("shortlisted"), "pipeline"),
       stat("Reached out", inPipeline("reached"), "pipeline"), stat("Applied", inPipeline("applied"), "pipeline"),
       stat("Interviewing", inPipeline("interviewing"), "pipeline"), stat("Offers", inPipeline("offer"), "pipeline"))];
