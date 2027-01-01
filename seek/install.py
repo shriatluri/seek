@@ -228,6 +228,65 @@ def install_text(result: Dict[str, Any], by_hand: bool = False) -> str:
     return "\n".join(lines)
 
 
+def _ready_agents(result: Dict[str, Any]) -> List[Agent]:
+    """Agents that got the skills and can be started from a terminal with a first message."""
+    served = {label for place in result["places"] for label in place["agents"]}
+    return [a for a in AGENTS if a.start and a.label in served and shutil.which(a.start.split()[0])]
+
+
+def carry_on(result: Dict[str, Any]) -> int:
+    """After a person ran the installer: show the page and, the first time, start their agent on the setup."""
+    conn = db.connect()
+    first_seed(conn)
+    try:
+        print(live.open_text(live.open_page()))
+    except OSError as err:
+        print(f"The page did not open: {err}")
+    ready = _ready_agents(result)
+    if db.kv_get(conn, "last_scan"):
+        return 0                # an update, not a first install
+    conn.close()
+    if not ready:
+        print(f'\nNext: open your agent and say "{START_PROMPT}".')
+        return 0
+    try:
+        keys = open("/dev/tty", "r+b", buffering=0)     # in `curl | sh` standard input is the script
+    except OSError:
+        print(f'\nNext: {ready[0].start} "{START_PROMPT}"')
+        return 0
+    chosen = _choose(ready, keys)
+    if chosen is None:
+        print(f'\nWhen you are ready: open your agent and say "{START_PROMPT}".')
+        return 0
+    os.dup2(keys.fileno(), 0)
+    os.chdir(str(CODE))         # so the agent may write the profile without asking about each file
+    words = chosen.start.split() + [START_PROMPT]
+    os.execvp(words[0], words)
+    return 1                    # not reached
+
+
+def _choose(ready: List[Agent], keys: Any) -> Optional[Agent]:
+    if len(ready) == 1:
+        asked = f"\nPress Enter to set it up with {ready[0].label} (Ctrl-C for later) "
+    else:
+        names = "   ".join(f"{i} {agent.label}" for i, agent in enumerate(ready, 1))
+        asked = f"\n{names}\nPress Enter to set it up with {ready[0].label}, or type a number (Ctrl-C for later) "
+    try:
+        while True:
+            keys.write(asked.encode("utf-8"))
+            line = keys.readline()
+            reply = line.decode("utf-8", "replace").strip()
+            if not line:
+                return None
+            if not reply:
+                return ready[0]
+            if reply.isdigit() and 1 <= int(reply) <= len(ready):
+                return ready[int(reply) - 1]
+    except KeyboardInterrupt:
+        keys.write(b"\n")
+        return None
+
+
 def remove(keys: List[str], folder: Optional[str] = None, home: Optional[Path] = None) -> Dict[str, Any]:
     """Take the skills back out. The checkout, the profile and the data are never touched."""
     home = home or Path.home()

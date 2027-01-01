@@ -149,8 +149,9 @@ def cmd_install(args: argparse.Namespace) -> int:
         result = install_mod.install(args.agents, args.dir)
     except (ValueError, OSError) as err:
         raise SystemExit(f"Not installed: {err}")
-    _out(args, result, install_mod.install_text(result))
-    return 0
+    by_hand = sys.stdout.isatty() and not args.json and not args.no_start
+    _out(args, result, install_mod.install_text(result, by_hand))
+    return install_mod.carry_on(result) if by_hand else 0
 
 
 def cmd_setup(args: argparse.Namespace) -> int:
@@ -790,6 +791,7 @@ def build_parser() -> argparse.ArgumentParser:
     cmd.add_argument("--dir", metavar="FOLDER", help="a skills folder of any other agent")
     cmd.add_argument("--list", action="store_true", help="show the agents seek knows and which have it")
     cmd.add_argument("--remove", action="store_true", help="take the skills and the command out; keeps your data")
+    cmd.add_argument("--no-start", action="store_true", help="do not open the page or offer to start an agent")
     cmd = add("open", cmd_open, "open your page in the browser; the same as `seek` on its own")
     cmd.add_argument("--stop", action="store_true", help="stop the page's server, which otherwise keeps running")
     add("setup", cmd_setup, "watch the starter sources, then show what is left to set up")

@@ -156,5 +156,56 @@ class Setup(unittest.TestCase):
         self.assertEqual(conn.execute("SELECT COUNT(*) FROM boards").fetchone()[0], before)
 
 
+class CarryingOn(Home):
+    """What happens after a person, not an agent, runs the installer."""
+
+    def setUp(self):
+        super().setUp()
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        os.environ["SEEK_DATA"] = folder.name
+        self.ran = []
+        for target, stand_in in (("seek.install.live.open_page", lambda: {"url": "http://x/", "opened": True, "already_open": False}),
+                                 ("seek.install.os.execvp", lambda name, words: self.ran.append(words)),
+                                 ("seek.install.os.dup2", lambda a, b: None), ("seek.install.os.chdir", lambda where: None)):
+            patch = mock.patch(target, stand_in)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def carry_on(self, typed, here=("claude", "codex")):
+        class Keys(io.BytesIO):
+            def write(self, data):
+                return len(data)
+
+            def fileno(self):
+                return 0
+        real = open
+        with mock.patch("seek.install.shutil.which", lambda name: name in here), \
+                mock.patch("builtins.open", lambda path, *a, **k: Keys(typed) if path == "/dev/tty" else real(path, *a, **k)), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            install.carry_on({"places": [{"agents": ["Claude Code", "Codex"]}]})
+        return out.getvalue()
+
+    def test_enter_starts_the_first_agent_with_the_words(self):
+        self.carry_on(b"\n")
+        self.assertEqual(self.ran, [["claude", install.START_PROMPT]])
+
+    def test_a_number_picks_another_and_nonsense_asks_again(self):
+        self.carry_on(b"9\nwhat\n2\n")
+        self.assertEqual(self.ran, [["codex", install.START_PROMPT]])
+
+    def test_end_of_input_or_no_agent_command_leaves_it_to_the_person(self):
+        for typed, here in ((b"", ("claude",)), (b"\n", ())):
+            self.assertIn(install.START_PROMPT, self.carry_on(typed, here))
+        self.assertEqual(self.ran, [])
+
+    def test_an_update_starts_nobody(self):
+        conn = db.connect()
+        db.kv_set(conn, "last_scan", "2027-01-01T00:00:00Z")
+        conn.commit()
+        self.carry_on(b"\n")
+        self.assertEqual(self.ran, [])
+
+
 if __name__ == "__main__":
     unittest.main()
