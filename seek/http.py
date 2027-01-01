@@ -7,13 +7,14 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
+import socket
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from http.client import HTTPException
-from typing import Any, Dict, List, Optional
+from http.client import HTTPConnection, HTTPException, HTTPSConnection
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from . import config
 
@@ -30,6 +31,10 @@ HOST_INTERVAL = {
     "api.apollo.io": 0.5,
 }
 DEFAULT_INTERVAL = 0.2
+
+# Seconds to give one address of a host before trying its next one.
+CONNECT_TIMEOUT = 4.0
+_dead_families: Set[int] = set()  # address families that hung while another one connected
 
 
 class NetError(Exception):
@@ -74,6 +79,80 @@ def _pace(host: str) -> None:
         if wait > 0:
             time.sleep(wait)
         _host_last[host] = time.monotonic()
+
+
+def _addresses(host: str, port: int) -> List[Tuple[Any, ...]]:
+    """A host's addresses, taking IPv6 and IPv4 in turn, with a family known to hang on this network last."""
+    groups: Dict[int, List[Tuple[Any, ...]]] = {}
+    for info in socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM):
+        groups.setdefault(info[0], []).append(info)
+    ranked = [(family in _dead_families, turn, place, info)
+              for place, (family, infos) in enumerate(groups.items()) for turn, info in enumerate(infos)]
+    return [row[3] for row in sorted(ranked, key=lambda row: row[:3])]
+
+
+def _connect(address: Tuple[str, int], timeout: float, source_address: Any = None) -> socket.socket:
+    """socket.create_connection, without spending the whole timeout on an address that never answers.
+
+    On a network where IPv6 is advertised but broken, the standard version waits out the full
+    timeout on every request before it tries IPv4. Each address gets CONNECT_TIMEOUT here; only
+    if none of them connects do the silent ones get the full timeout, for a slow network.
+    """
+    last_error: Optional[OSError] = None
+    pending = _addresses(*address)
+    hung: Set[int] = set()
+    for limit in (min(CONNECT_TIMEOUT, timeout), timeout):
+        silent = []
+        for info in pending:
+            family, kind, proto, _, target = info
+            sock = None
+            try:
+                sock = socket.socket(family, kind, proto)
+                sock.settimeout(limit)
+                if source_address:
+                    sock.bind(source_address)
+                sock.connect(target)
+            except OSError as err:
+                if sock is not None:
+                    sock.close()
+                last_error = err
+                if isinstance(err, socket.timeout):
+                    silent.append(info)
+                    hung.add(family)
+                continue
+            _dead_families.update(hung - {family})
+            _dead_families.discard(family)
+            sock.settimeout(timeout)
+            return sock
+        pending = silent
+        if limit >= timeout:
+            break
+    raise last_error or OSError(f"no address found for {address[0]}")
+
+
+class _Connection(HTTPConnection):
+    def __init__(self, *args: Any, **kwargs: Any):
+        super().__init__(*args, **kwargs)
+        self._create_connection = _connect
+
+
+class _SecureConnection(HTTPSConnection):
+    def __init__(self, *args: Any, **kwargs: Any):
+        super().__init__(*args, **kwargs)
+        self._create_connection = _connect
+
+
+class _Handler(urllib.request.HTTPHandler):
+    def http_open(self, req: urllib.request.Request) -> Any:
+        return self.do_open(_Connection, req)
+
+
+class _SecureHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req: urllib.request.Request) -> Any:
+        return self.do_open(_SecureConnection, req)
+
+
+_opener = urllib.request.build_opener(_Handler, _SecureHandler)
 
 
 def _cache_file(key: str):
@@ -158,7 +237,7 @@ def fetch(
         _pace(host)
         req = urllib.request.Request(url, data=body, headers=send_headers, method=method)
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as raw:
+            with _opener.open(req, timeout=timeout) as raw:
                 resp = _read(raw, raw.status, raw.geturl())
         except urllib.error.HTTPError as err:
             resp = _read(err, err.code, url)
