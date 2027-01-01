@@ -15,7 +15,8 @@ from .util import company_key, domain_of, now_iso
 
 Log = Optional[Callable[[str], None]]
 STORE_MIN = 40         # low on purpose: a fitting role at a company nobody has looked up yet must still be stored
-ALL_SOURCES = ("yc", "hn", "simplify", "vc", "boards")  # vc before boards: it adds boards to read
+# Quick ones first, so a first scan has something to show early. vc before boards: it adds boards to read.
+ALL_SOURCES = ("simplify", "hn", "yc", "vc", "boards")
 VC_HYDRATE_CAP = 120    # postings per VC scan whose description is fetched from the company's board
 AUTO_WATCH_MAX = 25     # company boards one VC scan may add to the watchlist
 AUTO_WATCH_TOTAL = 300  # and the most it may ever hold there (SEEK_AUTO_WATCH_TOTAL)
