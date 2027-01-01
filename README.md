@@ -121,11 +121,8 @@ targets or exclusions re-scores the stored postings.
 
 ## The page
 
-```sh
-bin/seek ui
-```
-
-opens one page in your browser with everything in one place:
+`seek` on its own opens one page in your browser with everything in one place. Until your first scan is
+done it shows the setup steps instead; while a scan or your agent is at work it updates by itself.
 
 - **Today**: counts for each stage, follow-ups that are due, drafts ready to send, the best new matches.
 - **Matches**: every unreviewed match by company, with search, a lowest score, and order by match,
@@ -165,7 +162,7 @@ account; the console's labels move around, but the steps are:
    own Gmail address under test users.
 3. Create an OAuth client of type **Desktop app**. Put its two values in `.env`:
    `SEEK_GOOGLE_CLIENT_ID=...` and `SEEK_GOOGLE_CLIENT_SECRET=...`
-4. Restart `seek ui`, open Outreach and press **Connect Gmail**. Google will say the app is not
+4. Run `seek open` again, open Outreach and press **Connect Gmail**. Google will say the app is not
    verified (it is yours); continue, and tick the box that allows sending.
 
 While the consent screen's publishing status is "Testing", Google ends the link after 7 days
@@ -236,7 +233,7 @@ hosts block; `seek doctor` reports which you have. Without it, pattern addresses
 | `seek company set-domain "<company>" <domain>` | Correct a wrong email domain |
 | `seek profile check` / `merge <file>` / `set <field> <value>` | See what the profile lacks; change it |
 | `seek rescore` | Re-score after editing the profile by hand |
-| `seek ui` | The local page: pipeline, outreach, matches and profile. `--export FILE` for a snapshot |
+| `seek ui` | The same page, served from this terminal until Ctrl-C. `--export FILE` for a snapshot |
 | `seek ledger` | Paid provider calls and credits |
 
 Add `--json` to most commands for structured output. `reach` also writes `summary.md`,
