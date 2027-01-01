@@ -15,6 +15,7 @@ Use the skills in `.claude/skills/`:
 - `find-jobs`: scan sources, triage the shortlist, write the digest.
 - `reach`: one posting in; recruiter, hiring manager or founder, address and draft out.
 - `rate-companies`: look up companies little is known about and store sourced facts, so the ranking improves.
+- `live-rankings`: the agent's own picks, by judgment, beside the score; runs on a schedule and learns from skips.
 - `track`: record what was sent, replies, bounces and application status.
 
 Add `--json` to any command for structured output. List commands omit descriptions on
@@ -51,6 +52,8 @@ purpose; `seek show <id> --json` and `seek context <id>` carry the full text.
   backs the company from `seek/investor_tiers.json`. `seek/quality.py` turns the facts in
   `seek/facts.py` into a company's score (pure: no network, no clock but `now`); an unknown part is
   never a zero, every fact carries a source, and no code path accepts a typed score. Keep that.
+  An agent's judgment goes in `seek/picks.py`: an ordered list with reasons that changes no score and no
+  status, stored with the score's own list so the two can be compared.
   `seek/profile_doc.py` documents the
   profile's shape, checks it for gaps and is the only code that writes it.
   `seek/track.py` holds the two writes that record progress (a posting's status, what happened
