@@ -229,6 +229,7 @@ def cmd_scan(args: argparse.Namespace) -> int:
     conn = db.connect()
     prof = profile_mod.load()
     sources = [s.strip() for s in args.sources.split(",") if s.strip()]
+    install_mod.first_seed(conn)      # a scan may be the first command ever run here
     progress = live.ScanProgress(sources)
     try:
         results = scan.scan(conn, prof, sources, yc_limit=args.yc_limit, max_age_days=args.max_age, log=_log(args),

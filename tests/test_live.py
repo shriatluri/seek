@@ -87,6 +87,17 @@ class Progress(Folder):
         self.assertIsNone(live.scanning())
 
 
+    def test_a_scan_that_comes_first_still_has_boards_to_read(self):
+        counts = []
+
+        def scan(conn, prof, sources, **options):
+            counts.extend(conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] for table in ("boards", "vc_boards"))
+            return {}
+        with mock.patch("seek.scan.scan", scan), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(cli.main(["scan"]), 0)
+        self.assertTrue(all(count > 50 for count in counts), counts)
+
+
 class SetupState(Folder):
     def test_the_way_in_shows_until_a_first_scan_has_finished(self):
         conn = db.connect()
