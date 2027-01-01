@@ -81,6 +81,7 @@ purpose; `seek show <id> --json` and `seek context <id>` carry the full text.
   people has a folder in `personas/` that says who seek is for.
 - This repository is public. Run `python3 scripts/check_private.py` before a push: it looks for the operator's own
   details in the files and new commits, and says where without repeating them.
+  If it is unclear whether a file is private, it is: put it in `private/` or add it to `.gitignore`.
 - `seek ui` serves `seek/ui.html`, one page with its data written in by `seek/ui.py`. Postings
   are untrusted text: the page builds elements with its `h()` helper and never assembles HTML
   from data. The server answers on 127.0.0.1 only and takes changes only with the token it

@@ -288,6 +288,9 @@ ignores: `profile.json`, `data/` (the database, offer letters, drafts) and `.env
 leaves them alone. To move or back up your search, copy those three. If you keep a copy in git, make that a separate,
 private repository.
 
+Git also ignores resumes, offer letters, spreadsheets, exports and keys wherever you drop them in this folder, and a folder
+named `private/` for anything else of yours.
+
 Your agent sees what it reads from those files, under its own provider's terms. If you change seek's code and share it, run
 `python3 scripts/check_private.py` before you push: it looks for your own details in what would be published.
 
@@ -322,3 +325,5 @@ python3 -m unittest discover -s tests -t .     # offline; the network is blocked
 ```
 
 To change something, start with [CONTRIBUTING.md](CONTRIBUTING.md). seek is under the [MIT license](LICENSE).
+
+The step from a posting to its recruiter was modelled on Monid's workflow.
