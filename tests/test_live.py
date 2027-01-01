@@ -59,30 +59,31 @@ class Background(Folder):
 class Progress(Folder):
     def test_a_scan_says_where_it_is_and_clears_up(self):
         progress = live.ScanProgress(["simplify", "yc"])
-        seen = []
-        for _ in progress:
-            seen.append((live.scanning()["now"], list(live.scanning()["done"])))
-        self.assertEqual(seen, [("simplify", []), ("yc", ["simplify"])])
+        self.assertEqual((live.scanning()["sources"], live.scanning()["at"]), (["simplify", "yc"], {}))
+        progress.update("yc", 3, 9)
+        progress.update("simplify", 1, 1, over=True)
+        self.assertEqual(live.scanning()["at"], {"yc": [3, 9], "simplify": [1, 1]})
+        self.assertEqual(live.scanning()["done"], ["simplify"])
         progress.finish()
         self.assertIsNone(live.scanning())
 
     def test_a_scan_that_was_killed_is_not_running(self):
         done = subprocess.Popen([sys.executable, "-c", ""])
         done.wait()
-        live._write(live._scan_path(), {"pid": done.pid, "now": "yc"})
+        live._write(live._scan_path(), {"pid": done.pid, "at": {"yc": [1, 2]}})
         self.assertIsNone(live.scanning())
 
     def test_the_command_reports_through_it_even_when_the_scan_fails(self):
         during = []
 
-        def scan(conn, prof, sources, log=None, **options):
-            for source in sources:
-                log("  YC 3/9 companies")
-                during.append(live.scanning()["now"])
+        def scan(conn, prof, sources, tell=None, **options):
+            during.append(live.scanning()["sources"])
+            tell("yc", 3, 9, over=True)
+            during.append(live.scanning()["at"])
             raise KeyboardInterrupt
-        with mock.patch("seek.pipeline.scan", scan), contextlib.redirect_stdout(io.StringIO()):
+        with mock.patch("seek.scan.scan", scan), contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(cli.main(["scan", "--sources", "hn,yc", "--json"]), 130)
-        self.assertEqual(during, ["hn", "yc"])
+        self.assertEqual(during, [["hn", "yc"], {"yc": [3, 9]}])
         self.assertIsNone(live.scanning())
 
 

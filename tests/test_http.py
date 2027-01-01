@@ -4,7 +4,7 @@ import unittest
 from unittest import mock
 
 from tests import support
-from seek import db, http, pipeline
+from seek import db, http, scan
 
 V6, V4 = socket.AF_INET6, socket.AF_INET
 
@@ -92,8 +92,9 @@ class BoardOrderTests(unittest.TestCase):
             conn.execute("INSERT INTO boards (ats, token, company_name, last_scan) VALUES ('ashby', ?, ?, ?)",
                          (name.lower(), name, stamp))
         seen = []
-        with mock.patch.object(pipeline.ats, "list_jobs", lambda ats, token, name=None: seen.append(name) or []):
-            pipeline._scan_boards(conn, support.PROFILE, lambda message: None)
+        with mock.patch.object(scan.ats, "list_jobs", lambda ats, token, name=None: seen.append(name) or []), \
+                mock.patch.object(scan, "BOARD_WORKERS", 1):
+            scan.scan(conn, support.PROFILE, ["boards"])
         self.assertEqual(seen, ["Beta", "Gamma", "Alpha"])
         self.assertTrue(all(row["last_scan"] > "2027" for row in db.rows(conn, "SELECT last_scan FROM boards")))
 

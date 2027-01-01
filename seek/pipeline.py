@@ -1,4 +1,4 @@
-"""The two workflows: scan sources into a scored shortlist, and work one posting end to end."""
+"""Scoring and storing postings, and working one posting end to end. `scan.py` reads the sources."""
 from __future__ import annotations
 
 import json
@@ -7,18 +7,15 @@ import time
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 from . import company as company_mod
-from . import config, db, facts, fields, http, outreach, quality, report
+from . import config, db, facts, http, outreach, quality, report
 from .emails import waterfall
 from .people import finder, pick_targets, rank_for_job
 from .profile import dedup_key, score_job
-from .sources import ats, hn, posting, simplify, vc, yc
+from .sources import ats, posting, yc
 from .util import company_key, domain_of, now_iso
 
 Log = Optional[Callable[[str], None]]
 STORE_MIN = 40         # low on purpose: a fitting role at a company nobody has looked up yet must still be stored
-# Quick ones first, so a first scan has something to show early. vc before boards: it adds boards to read.
-ALL_SOURCES = ("simplify", "hn", "yc", "vc", "boards")
-VC_HYDRATE_CAP = 120    # postings per VC scan whose description is fetched from the company's board
 AUTO_WATCH_MAX = 25     # company boards one VC scan may add to the watchlist
 AUTO_WATCH_TOTAL = 300  # and the most it may ever hold there (SEEK_AUTO_WATCH_TOTAL)
 
@@ -184,98 +181,6 @@ def mark_closed(conn: sqlite3.Connection, uid_prefix: str, live_uids: Iterable[s
     return closed
 
 
-def scan(conn: sqlite3.Connection, profile: Dict[str, Any], sources: Iterable[str] = ALL_SOURCES,
-         yc_limit: int = 250, max_age_days: int = 45, log: Log = None) -> Dict[str, Dict[str, Any]]:
-    """Pull every requested source, score against the profile, and store the matches."""
-    say = log or (lambda message: None)
-    results: Dict[str, Dict[str, Any]] = {}
-    levels = set((profile.get("targets") or {}).get("levels") or [])
-    for source in sources:
-        try:
-            if source == "yc":
-                say(f"YC: reading up to {yc_limit or 'all'} hiring companies")
-                raw = []
-                for done, total, jobs in yc.read(profile, limit=yc_limit):
-                    raw += jobs
-                    if done % 25 == 0:
-                        say(f"  YC {done}/{total} companies")
-                stats = ingest(conn, raw, profile)
-                stats["closed"] = mark_closed(conn, "yc:", [j["uid"] for j in raw], {j["company_name"] for j in raw})
-            elif source == "hn":
-                thread = hn.latest_thread()
-                say(f"HN: {thread['title'] if thread else 'no thread found'}")
-                raw = hn.scan(thread["id"], fields.other_roles(profile)) if thread else []
-                stats = ingest(conn, raw, profile)
-            elif source == "simplify":
-                raw = []
-                if "new_grad" in levels or not levels:
-                    raw += simplify.scan("new_grad", max_age_days)
-                if "intern" in levels:
-                    raw += simplify.scan("intern", max_age_days)
-                say(f"Simplify lists: {len(raw)} recent listings")
-                stats = ingest(conn, raw, profile)
-            elif source == "vc":
-                stats = _scan_vc(conn, profile, say)
-            elif source == "boards":
-                stats = _scan_boards(conn, profile, say)
-            else:
-                results[source] = {"error": f"unknown source '{source}'"}
-                continue
-        except (http.NetError, ValueError) as err:
-            results[source] = {"error": str(err)}
-            say(f"{source}: failed ({err})")
-            continue
-        results[source] = stats
-        say(f"{source}: {stats['seen']} read, {stats['kept']} match, {stats['new']} new")
-    if any("error" not in stats for stats in results.values()):
-        # One pass over everything stored, so a posting's score does not depend on which source
-        # saw it last (a company's investors and stage arrive from VC boards, after its postings).
-        facts.gather_directory(conn)
-        facts.record_boards(conn)
-        rescore(conn, profile)
-    db.kv_set(conn, "last_scan", now_iso())
-    conn.commit()
-    return results
-
-
-def _scan_vc(conn: sqlite3.Connection, profile: Dict[str, Any], say: Callable[[str], None]) -> Dict[str, Any]:
-    """Read the watched VC portfolio boards, then watch the company boards the matches live on."""
-    boards = db.rows(conn, "SELECT * FROM vc_boards WHERE enabled = 1 ORDER BY name")
-    if not boards:
-        say("vc: no VC boards watched. Add the starter list with: seek vcs seed")
-        return {"seen": 0, "kept": 0, "new": 0, "new_ids": [], "failed": [], "watched": []}
-    say(f"VC boards: reading {len(boards)}")
-    known: Dict[str, Dict[str, Any]] = {}
-    counts: Dict[int, int] = {}
-    failed: List[str] = []
-    for done, (board, jobs, error) in enumerate(vc.read(boards, profile), 1):
-        vc.merge(known, jobs)
-        if error:
-            failed.append(error)
-        else:
-            counts[board["id"]] = len(jobs)
-        if done % 10 == 0 or done == len(boards):
-            say(f"  VC boards {done}/{len(boards)}")
-    raw = list(known.values())
-    # Best first, so the description budget goes to the likeliest matches.
-    raw.sort(key=lambda job: -score_job(_score_view(job), profile)[0])
-    stats = ingest(conn, raw, profile, hydrate_cap=VC_HYDRATE_CAP)
-    stamp = now_iso()
-    for board in boards:
-        if board["id"] in counts:
-            conn.execute("UPDATE vc_boards SET last_scan = ?, last_count = ? WHERE id = ?",
-                         (stamp, counts[board["id"]], board["id"]))
-    conn.commit()
-    stats["failed"] = failed
-    stats["watched"] = auto_watch(conn, profile) if config.get_bool("SEEK_AUTO_WATCH", True) else []
-    if stats["watched"]:
-        say(f"vc: now watching {len(stats['watched'])} more company board(s): " + ", ".join(stats["watched"][:8])
-            + (" ..." if len(stats["watched"]) > 8 else ""))
-    if failed:
-        say(f"vc: {len(failed)} board(s) failed: " + "; ".join(failed[:3]))
-    return stats
-
-
 def auto_watch(conn: sqlite3.Connection, profile: Dict[str, Any], limit: int = AUTO_WATCH_MAX) -> List[str]:
     """Watch the company job boards behind good VC-board matches.
 
@@ -306,36 +211,6 @@ def auto_watch(conn: sqlite3.Connection, profile: Dict[str, Any], limit: int = A
         added.append(job["company"])
     conn.commit()
     return added
-
-
-def _scan_boards(conn: sqlite3.Connection, profile: Dict[str, Any], say: Callable[[str], None]) -> Dict[str, Any]:
-    total: Dict[str, Any] = {"seen": 0, "kept": 0, "new": 0, "new_ids": [], "closed": 0, "failed": []}
-    # Longest unread first, so a scan that gets stopped leaves different boards for the next one.
-    boards = db.rows(conn, "SELECT * FROM boards WHERE enabled = 1 "
-                           "ORDER BY last_scan IS NOT NULL, last_scan, company_name")
-    for board in boards:
-        try:
-            raw = ats.list_jobs(board["ats"], board["token"], board["company_name"])
-        except ats.BoardNotFound:
-            total["failed"].append(f"{board['company_name']} ({board['ats']}:{board['token']}) not found")
-            continue
-        except (http.NetError, ValueError, KeyError) as err:
-            total["failed"].append(f"{board['company_name']}: {err}")
-            continue
-        if board.get("domain"):
-            for job in raw:
-                job["company"].setdefault("domain", board["domain"])
-                job["company"].setdefault("domain_source", "board")
-        stats = ingest(conn, raw, profile, hydrate_cap=25)
-        for key in ("seen", "kept", "new"):
-            total[key] += stats[key]
-        total["new_ids"].extend(stats["new_ids"])
-        total["closed"] += mark_closed(conn, f"{board['ats']}:{board['token']}:", [j["uid"] for j in raw])
-        conn.execute("UPDATE boards SET last_scan = ?, last_count = ? WHERE id = ?",
-                     (now_iso(), len(raw), board["id"]))
-        conn.commit()
-    say(f"boards: {len(boards)} watched" + (f", {len(total['failed'])} failed" if total["failed"] else ""))
-    return total
 
 
 def rescore(conn: sqlite3.Connection, profile: Dict[str, Any], company_id: Optional[int] = None) -> int:

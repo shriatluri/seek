@@ -4,7 +4,7 @@ import unittest
 from urllib.parse import urlsplit
 
 from tests import support
-from seek import db, http, pipeline
+from seek import db, http, pipeline, scan
 from seek.profile import score_job
 from seek.sources import vc
 
@@ -332,7 +332,7 @@ class PipelineTests(NetCase):
                                         "absolute_url": "https://boards.greenhouse.io/acme/jobs/42"}), []
             return 200, getro_html([getro_row(1, "Software Engineer, New Grad", "https://boards.greenhouse.io/acme/jobs/42")]), []
         self.serve(answer)
-        results = pipeline.scan(conn, support.PROFILE, ["vc"])
+        results = scan.scan(conn, support.PROFILE, ["vc"])
         stats = results["vc"]
         self.assertEqual((stats["seen"], stats["new"]), (1, 1))
         self.assertEqual(len(stats["failed"]), 1)
@@ -345,7 +345,7 @@ class PipelineTests(NetCase):
 
     def test_no_boards_is_a_hint_not_an_error(self):
         conn = support.fresh_db()
-        self.assertEqual(pipeline.scan(conn, support.PROFILE, ["vc"])["vc"]["seen"], 0)
+        self.assertEqual(scan.scan(conn, support.PROFILE, ["vc"])["vc"]["seen"], 0)
 
 
 if __name__ == "__main__":

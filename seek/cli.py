@@ -10,7 +10,7 @@ from typing import Any, Dict, List, Optional
 
 from . import __version__, company as company_mod
 from . import config, db, facts as facts_mod, gmail, http, outreach, pipeline, profile as profile_mod, profile_doc
-from . import demo, install as install_mod, live, offers, picks, quality, report, track, ui
+from . import demo, install as install_mod, live, offers, picks, quality, report, scan, track, ui
 from .emails import dns, smtp, waterfall
 from .people import PERSON_ROLE_HELP, classify_title, finder, rank_for_job
 from .sources import ats, vc
@@ -229,14 +229,10 @@ def cmd_scan(args: argparse.Namespace) -> int:
     conn = db.connect()
     prof = profile_mod.load()
     sources = [s.strip() for s in args.sources.split(",") if s.strip()]
-    say, progress = _log(args), live.ScanProgress(sources)
-
-    def log(message: str) -> None:
-        say(message)
-        progress.note(message)
-
+    progress = live.ScanProgress(sources)
     try:
-        results = pipeline.scan(conn, prof, progress, yc_limit=args.yc_limit, max_age_days=args.max_age, log=log)
+        results = scan.scan(conn, prof, sources, yc_limit=args.yc_limit, max_age_days=args.max_age, log=_log(args),
+                            tell=progress.update)
     finally:
         progress.finish()
     floor = int((prof.get("targets") or {}).get("min_score") or 55)
@@ -874,7 +870,7 @@ def build_parser() -> argparse.ArgumentParser:
     cmd.add_argument("values", nargs="*", help="fields, all optional: " + ", ".join(offers.FIELDS))
 
     cmd = add("scan", cmd_scan, "read job sources, score them against the profile and store the matches")
-    cmd.add_argument("--sources", default=",".join(pipeline.ALL_SOURCES), help="comma list: yc,hn,simplify,vc,boards")
+    cmd.add_argument("--sources", default=",".join(scan.ALL_SOURCES), help="comma list: yc,hn,simplify,vc,boards")
     cmd.add_argument("--yc-limit", type=int, default=250, help="how many YC companies to read, best fit first (0 = all)")
     cmd.add_argument("--max-age", type=int, default=45, help="ignore list entries older than this many days")
     cmd.add_argument("--limit", type=int, default=25, help="how many new matches to print")
