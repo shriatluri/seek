@@ -98,6 +98,16 @@ class Progress(Folder):
         self.assertTrue(all(count > 50 for count in counts), counts)
 
 
+    def test_it_counts_every_new_match_however_many(self):
+        def scan(conn, prof, sources, **options):
+            ids = [db.upsert_job(conn, f"t:{n}", "manual", db.upsert_company(conn, f"Company {n}"), title="Engineer", score=80)["id"]
+                   for n in range(520)]
+            return {"yc": {"seen": 520, "kept": 520, "new": 520, "new_ids": ids}}
+        with mock.patch("seek.scan.scan", scan), contextlib.redirect_stdout(io.StringIO()) as out:
+            cli.main(["scan", "--json"])
+        self.assertEqual(json.loads(out.getvalue())["new_match_count"], 520)
+
+
 class SetupState(Folder):
     def test_the_way_in_shows_until_a_first_scan_has_finished(self):
         conn = db.connect()

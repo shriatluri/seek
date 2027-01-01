@@ -241,7 +241,8 @@ def cmd_scan(args: argparse.Namespace) -> int:
         progress.finish()
     floor = int((prof.get("targets") or {}).get("min_score") or 55)
     new_ids = [i for stats in results.values() for i in stats.get("new_ids", [])]
-    fresh = [j for j in report.list_jobs(conn, min_score=floor, limit=500) if j["id"] in set(new_ids)]
+    found = set(new_ids)
+    fresh = [j for j in report.list_jobs(conn, min_score=floor, limit=sys.maxsize) if j["id"] in found]
     lines = [f"{name}: " + (f"error: {s['error']}" if "error" in s else
                             f"{s['seen']} read, {s['kept']} matched, {s['new']} new"
                             + (f", {len(s['watched'])} company board(s) added to the watchlist" if s.get("watched") else "")
