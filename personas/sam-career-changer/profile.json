@@ -1,0 +1,88 @@
+{
+  "name": "Sam Okafor",
+  "headline": "Middle school teacher moving into customer success",
+  "location": "Chicago, IL",
+  "start_date": "2027-06",
+  "education": [
+    {
+      "school": "Example Teachers College",
+      "degree": "M.Ed.",
+      "end": "2021-05"
+    }
+  ],
+  "experience": [
+    {
+      "company": "Example Middle School",
+      "title": "Science Teacher",
+      "kind": "full_time",
+      "start": "2021-08",
+      "highlights": [
+        {
+          "text": "Trained 40 teachers to use a new grading system in one summer",
+          "skills": [
+            "training"
+          ],
+          "tags": [
+            "onboarding"
+          ]
+        }
+      ]
+    }
+  ],
+  "targets": {
+    "roles": [
+      "customer success"
+    ],
+    "levels": [
+      "new_grad"
+    ],
+    "locations": [
+      "Chicago",
+      "Remote"
+    ],
+    "interests": [
+      "healthcare",
+      "agriculture"
+    ],
+    "skills": [
+      "training",
+      "onboarding"
+    ],
+    "stages": [
+      "pre seed",
+      "seed",
+      "series a",
+      "series b"
+    ]
+  },
+  "preferences": {
+    "summary": "A first startup job where teaching people is the work",
+    "must_haves": [],
+    "dealbreakers": []
+  },
+  "pitch": {
+    "intro": "I am a science teacher moving into customer success",
+    "proof": [
+      {
+        "text": "I trained 40 teachers to use a new grading system in one summer",
+        "tags": [
+          "onboarding",
+          "training"
+        ]
+      },
+      {
+        "text": "I run parent meetings for 120 families a year",
+        "tags": [
+          "customers"
+        ]
+      },
+      {
+        "text": "I wrote the guide my district now gives every new teacher",
+        "tags": [
+          "documentation"
+        ]
+      }
+    ],
+    "ask": "Would a 15-minute call next week make sense?"
+  }
+}
