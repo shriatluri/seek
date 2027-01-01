@@ -131,6 +131,17 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     return 0 if not failed else 1
 
 
+def cmd_setup(args: argparse.Namespace) -> int:
+    conn = db.connect()
+    install_mod.first_seed(conn)
+    steps = install_mod.setup_steps(conn)
+    left = next((s for s in steps if not s["done"]), None)
+    lines = [f"{'done' if s['done'] else 'to do':<6} {s['step']:<8} {s['detail']}" for s in steps]
+    lines += ["", f"Next: {left['step']}, with {left['how']}" if left else "seek is set up. See your page with: seek open"]
+    _out(args, {"steps": steps, "next": left}, "\n".join(lines))
+    return 0
+
+
 def cmd_profile(args: argparse.Namespace) -> int:
     action, rest = args.action, args.values
     if action == "show":
@@ -737,6 +748,7 @@ def build_parser() -> argparse.ArgumentParser:
         return cmd
 
     add("doctor", cmd_doctor, "check the setup: profile, network, mail port and provider keys")
+    add("setup", cmd_setup, "watch the starter sources, then show what is left to set up")
     cmd = add("profile", cmd_profile, "show the profile, check what it is missing, or change it")
     cmd.add_argument("action", nargs="?", default="show",
                      choices=("show", "check", "summary", "merge", "set", "answer", "init"),
