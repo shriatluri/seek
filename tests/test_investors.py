@@ -13,7 +13,7 @@ def base(**fields):
 
 class RatingTests(unittest.TestCase):
     def test_every_entry_in_the_file_has_a_known_tier(self):
-        names = investors.known_names()
+        names = sorted(investors._table("{}").entries)
         self.assertIn("Sequoia Capital", names)
         self.assertGreater(len(names), 70)
         for row in investors.rate(names):

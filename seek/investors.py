@@ -87,10 +87,6 @@ def _table(overrides_json: str) -> _Table:
     return _Table(rows)
 
 
-def known_names(overrides: Optional[Dict[str, str]] = None) -> List[str]:
-    return sorted(_table(json.dumps(overrides or {}, sort_keys=True)).entries)
-
-
 def _one_lower(tier: str) -> str:
     return TIERS[min(len(TIERS) - 1, TIERS.index(tier) + 1)]
 
