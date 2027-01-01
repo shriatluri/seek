@@ -176,6 +176,30 @@ CREATE TABLE IF NOT EXISTS picks (
     doubt TEXT
 );
 CREATE INDEX IF NOT EXISTS picks_run ON picks(source, made_at);
+CREATE TABLE IF NOT EXISTS offers (
+    id INTEGER PRIMARY KEY,
+    company TEXT,
+    role TEXT,
+    level TEXT,
+    location TEXT,
+    start_date TEXT,
+    deadline TEXT,
+    base REAL,
+    bonus REAL,
+    sign_on REAL,
+    equity TEXT,
+    equity_value REAL,
+    equity_years REAL,
+    vesting TEXT,
+    currency TEXT,
+    status TEXT NOT NULL,
+    notes TEXT,
+    letter TEXT,
+    letter_name TEXT,
+    read_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
 """
 
 JOB_STATUSES = ("new", "shortlisted", "reached", "applied", "interviewing", "offer", "rejected", "skipped")
