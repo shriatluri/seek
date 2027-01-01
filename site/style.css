@@ -36,7 +36,7 @@ nav a:hover, footer a:hover, .icon:hover { color: var(--ink); }
 
 body { min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; }
 main, footer { width: 100%; max-width: 1168px; margin: 0 auto; padding: 0 24px; }
-main { margin-block: auto; padding-block: 56px; }
+main { margin-block: auto; padding-block: 48px; }
 h1 { font-size: 52px; font-weight: 300; line-height: 1.08; letter-spacing: -0.04em; color: var(--ink); text-wrap: balance; }
 .lede { margin-top: 16px; font-size: 18px; font-weight: 300; color: var(--mute); text-wrap: pretty; }
 code, .mono { font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace; }
@@ -48,8 +48,10 @@ code, .mono { font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, mo
 .btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 .under { margin-top: 12px; }
 
+.mono code { color: var(--text); }
+
 /* Four steps in a row. One line runs across the top of them, and each step fills in as the line reaches it. */
-.flow { --step: 1.5s; margin-top: 88px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); list-style: none; }
+.flow { --step: 1.5s; margin-top: 72px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); list-style: none; }
 .flow li { position: relative; border-top: 1px solid var(--line-2); padding: 22px 36px 0 0; }
 .flow li::before { content: ""; position: absolute; inset: -1px 0 auto; height: 1px; background: var(--ink); transform-origin: left; }
 h2 { font-size: 18px; font-weight: 300; color: var(--ink); }
@@ -80,6 +82,25 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-i
 @keyframes ready { to { background: var(--ink); color: var(--bg); border-color: var(--ink); } }
 .send { background: var(--ink); color: var(--bg); border-color: var(--ink); } .play .send { background: transparent; color: var(--ink); border-color: var(--line-2); }
 
+/* Who is this for: faces on alternate sides, joined by a line that crosses between them. */
+.personas { max-width: 808px; margin-block: 0; padding-top: 72px; }
+.people { --face: 148px; --gap: 104px; list-style: none; margin-top: 72px; }
+.people li { position: relative; display: grid; grid-template-columns: var(--face) minmax(0, 1fr); gap: 64px; align-items: center; }
+.people li + li { margin-top: var(--gap); }
+.people li:nth-child(even) { grid-template-columns: minmax(0, 1fr) var(--face); }
+.people li:nth-child(even) .face { order: 2; }
+.people li:nth-child(even) > div { justify-self: end; width: 100%; max-width: 440px; }
+.face { width: 100%; height: auto; display: block; fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.link { position: absolute; left: calc(var(--face) / 2); width: calc(100% - var(--face)); top: calc(var(--gap) * -1 + 22px); height: calc(var(--gap) - 44px); stroke: var(--line-2); overflow: visible; }
+.people li:nth-child(odd) .link { transform: scaleX(-1); }
+.personas h2 { font-size: 24px; letter-spacing: -0.02em; }
+.ask { margin-top: 16px; font-size: 18px; font-weight: 300; line-height: 1.4; color: var(--ink); text-wrap: pretty; }
+.gets { margin-top: 8px; font-size: 14px; color: var(--mute); text-wrap: pretty; }
+.end { margin: 112px 0 40px; padding-top: 32px; border-top: 1px solid var(--line-2); } .end .lede { margin-top: 0; } .end .install { margin-top: 20px; }
+.personas + footer { max-width: 808px; }
+.wait li > :not(.link) { opacity: 0; } .wait li.here > :not(.link) { animation: in 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both; } .wait li.here > div { animation-delay: 0.12s; }
+.wait .link { clip-path: inset(-2px 100% -2px 0); } .wait .here .link { clip-path: inset(-2px 0); transition: clip-path 0.7s linear; }
+
 /* On a narrow screen the row stays a row: swipe it. The next step shows at the edge. */
 @media (max-width: 860px) {
   header.top { padding: 14px 20px; }
@@ -89,5 +110,7 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-i
   .flow { margin: 56px -20px 0; padding: 0 20px; grid-template-columns: repeat(4, min(72vw, 280px)); overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-left: 20px; scrollbar-width: none; }
   .flow::-webkit-scrollbar { display: none; }
   .flow li { scroll-snap-align: start; padding-right: 28px; }
+  .personas { padding-top: 40px; } .people { --face: 88px; --gap: 80px; margin-top: 52px; } .people li { gap: 24px; } .personas h2 { font-size: 21px; } .ask { font-size: 16px; margin-top: 12px; }
+  .end { margin-top: 80px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
