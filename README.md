@@ -1,6 +1,7 @@
 # seek
 
-A job-search toolkit for one person looking for startup roles. It finds postings that fit
+A job-search toolkit for one person looking for startup roles: engineering, design, marketing, sales,
+operations, customer success, at any level of experience. It finds postings that fit
 your profile, the people behind each one, a work address with a label saying how sure it
 is, and a first-touch draft. Nothing goes out unless you press Send on that one message.
 
