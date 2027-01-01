@@ -12,6 +12,54 @@ from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 from . import config, db, live, profile_doc
 
 START_PROMPT = "Set up seek for me"
+class Agent(NamedTuple):
+    key: str
+    label: str
+    signs: Tuple[str, ...]      # folders under the home folder that show it is in use
+    skills: str                 # its skills folder, under the home folder
+    start: str = ""             # its command, when it takes a first message as an argument
+
+
+SHARED = ".agents/skills"
+AGENTS = (
+    Agent("claude", "Claude Code", (".claude",), ".claude/skills", "claude"),
+    Agent("codex", "Codex", (".codex",), SHARED, "codex"),
+    Agent("cursor", "Cursor", (".cursor",), SHARED, "cursor-agent"),
+    Agent("gemini", "Gemini CLI", (".gemini",), SHARED, "gemini -i"),
+    Agent("copilot", "GitHub Copilot", (".copilot",), SHARED),
+    Agent("opencode", "OpenCode", (".config/opencode", ".opencode"), SHARED),
+    Agent("amp", "Amp", (".config/amp",), SHARED),
+    Agent("goose", "Goose", (".config/goose",), SHARED),
+    Agent("pi", "Pi", (".pi/agent",), SHARED),
+    Agent("windsurf", "Windsurf", (".codeium/windsurf",), ".codeium/windsurf/skills"),
+    Agent("antigravity", "Antigravity", (".gemini/antigravity", ".gemini/antigravity-ide", ".gemini/config"),
+          ".gemini/config/skills"),
+    Agent("openclaw", "OpenClaw", (".openclaw",), ".openclaw/skills"),
+    Agent("shared", "any agent that reads ~/.agents/skills", (".agents",), SHARED),
+)
+BY_KEY = {agent.key: agent for agent in AGENTS}
+
+
+def _claude_home(home: Path) -> Path:
+    own = os.environ.get("CLAUDE_CONFIG_DIR")
+    return Path(own).expanduser() if own else home / ".claude"
+
+
+def skills_dir(agent: Agent, home: Path) -> Path:
+    return _claude_home(home) / "skills" if agent.key == "claude" else home / agent.skills
+
+
+def detected(home: Path) -> List[Agent]:
+    """Agents that have left a folder behind. With none, the shared folder is the best bet."""
+    found = [a for a in AGENTS if any((home / sign).is_dir() for sign in a.signs)
+             or (a.key == "claude" and _claude_home(home).is_dir())]
+    if any(a.skills == SHARED and a.key != "shared" for a in found):     # already covered by name
+        found = [a for a in found if a.key != "shared"]
+    return found or [BY_KEY["shared"]]
+
+
+# --- the copies -----------------------------------------------------------------
+
 def profile_lacks(prof: Dict[str, Any]) -> List[str]:
     """What a first scan and a first draft cannot do without. Takes the profile as written: the
     defaults `profile.load` fills in would hide what was never asked."""
