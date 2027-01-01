@@ -25,6 +25,7 @@ from .util import now_iso
 CODE = config.PACKAGE_DIR.parent
 COMMAND = CODE / "bin" / "seek"
 PORTS = range(8765, 8785)
+START_WAIT = 30         # seconds a new server gets to answer on a slow machine
 SEEN_RECENTLY = 70      # seconds; a page in a background tab may ask only once a minute
 
 
@@ -173,13 +174,16 @@ def start() -> Dict[str, Any]:
         with open(log, "wb") as out:
             child = subprocess.Popen([str(COMMAND), "ui", "--no-open", "--port", str(_free_port(attempt == 0))], env=env, cwd=str(CODE),
                                      stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True)
-        for _ in range(200):
+        deadline = time.monotonic() + START_WAIT
+        while child.poll() is None and time.monotonic() < deadline:
+            time.sleep(0.05)
             found = running()
             if found:
                 return found
-            if child.poll() is not None:
-                break
-            time.sleep(0.05)
+        if child.poll() is None:      # slow is no reason to start a second one: two would answer for one page
+            child.terminate()
+            child.wait()
+            break
     raise OSError(f"the page did not start; see {log}")
 
 

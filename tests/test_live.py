@@ -3,6 +3,7 @@ import contextlib
 import io
 import json
 import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -38,6 +39,22 @@ class Background(Folder):
         self.assertEqual(live.running()["url"], first["url"])       # the address a tab is open at stays good
         self.assertTrue(live.stop())
         self.assertFalse(live.stop())
+
+    def test_one_that_never_answers_is_stopped_and_no_second_one_started(self):
+        slow = os.path.join(os.environ["SEEK_DATA"], "slow")
+        with open(slow, "w", encoding="utf-8") as out:
+            out.write("#!/bin/sh\nexec sleep 60\n")
+        os.chmod(slow, 0o755)
+        children = []
+        popen = subprocess.Popen
+
+        def spy(*args, **kwargs):
+            children.append(popen(*args, **kwargs))
+            return children[-1]
+        with mock.patch.object(live, "COMMAND", slow), mock.patch.object(live, "START_WAIT", 0.2), \
+                mock.patch.object(live.subprocess, "Popen", spy), self.assertRaises(OSError):
+            live.start()
+        self.assertEqual([child.returncode for child in children], [-signal.SIGTERM])
 
     def test_an_agent_does_not_open_a_second_tab(self):
         found = {"url": "http://127.0.0.1:1/", "seen": 4.0}
