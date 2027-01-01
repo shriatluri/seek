@@ -1,0 +1,102 @@
+{
+  "name": "Maya Torres",
+  "headline": "Computer science senior who ships side projects",
+  "location": "New York, NY",
+  "graduation": "May 2027",
+  "start_date": "2027-06",
+  "education": [
+    {
+      "school": "Example State University",
+      "degree": "B.S.",
+      "field": "Computer Science",
+      "end": "2027-05"
+    }
+  ],
+  "experience": [
+    {
+      "company": "Parcelwise",
+      "title": "Software Engineering Intern",
+      "kind": "internship",
+      "start": "2026-05",
+      "end": "2026-08",
+      "highlights": [
+        {
+          "text": "Cut checkout page load from 3.1 to 1.2 seconds",
+          "skills": [
+            "Python"
+          ],
+          "tags": [
+            "backend"
+          ]
+        }
+      ]
+    }
+  ],
+  "targets": {
+    "roles": [
+      "software engineer",
+      "backend engineer",
+      "founding engineer",
+      "full stack engineer"
+    ],
+    "levels": [
+      "new_grad"
+    ],
+    "locations": [
+      "New York",
+      "San Francisco"
+    ],
+    "interests": [
+      "healthcare",
+      "fintech"
+    ],
+    "skills": [
+      "Python",
+      "Go"
+    ],
+    "stages": [
+      "seed",
+      "series a",
+      "series b"
+    ]
+  },
+  "preferences": {
+    "summary": "First engineering job at a startup small enough to own something",
+    "must_haves": [],
+    "dealbreakers": [
+      "ad tech"
+    ]
+  },
+  "exclude": {
+    "keywords": [
+      "ad tech"
+    ]
+  },
+  "pitch": {
+    "intro": "I am a computer science senior at Example State, graduating in May",
+    "proof": [
+      {
+        "text": "I cut checkout page load from 3.1 to 1.2 seconds as an intern",
+        "tags": [
+          "backend",
+          "performance"
+        ]
+      },
+      {
+        "text": "I built the course planner 2,300 students at my school use",
+        "tags": [
+          "full stack",
+          "product"
+        ]
+      },
+      {
+        "text": "I wrote a payments ledger in Go as my senior project",
+        "tags": [
+          "go",
+          "fintech"
+        ]
+      }
+    ],
+    "ask": "Would a 15-minute call next week make sense?"
+  }
+}
