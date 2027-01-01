@@ -62,10 +62,11 @@ class GroupedListTests(unittest.TestCase):
         self.assertLess(head, lines.index("### Quiet Co (1 matching role, best score 80)"))
 
     def test_the_page_gets_each_roles_company_reasons(self):
-        rows = ui.state(self.conn, support.PROFILE, {})["matches"]
-        top = rows[0]
-        self.assertEqual(top["company_reasons"], ["investors: Sequoia Capital (S)", "hiring: 16 open roles"])
+        state = ui.state(self.conn, support.PROFILE, {})
+        top = state["matches"][0]
+        self.assertEqual(state["companies"][top["company_id"]]["why"], ["investors: Sequoia Capital (S)", "hiring: 16 open roles"])
         self.assertIn("role: data engineer", top["reasons"])
+        self.assertFalse([r for r in top["reasons"] if r.startswith(("investors:", "hiring"))])
 
 
 if __name__ == "__main__":

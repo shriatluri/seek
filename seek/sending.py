@@ -56,7 +56,7 @@ def clean_text(subject: Any, body: Any) -> Tuple[str, str]:
     if not subject or "\n" in subject or "\r" in subject or len(subject) > 200:
         raise Refused("the subject must be one line of at most 200 characters")
     if not 20 <= len(body) <= 20000:
-        raise Refused("the message is empty or far too long")
+        raise Refused("the message must be between 20 and 20,000 characters")
     return subject, body
 
 

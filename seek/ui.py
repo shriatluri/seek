@@ -16,6 +16,8 @@ never assembles HTML from data; ui.html explains the same rule on its side.
 """
 from __future__ import annotations
 
+import base64
+import functools
 import hmac
 import html
 import json
@@ -29,16 +31,17 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from . import config, db, gmail, outreach as outreach_mod, profile as profile_mod, profile_doc
 from . import report, sending, track
-from .util import age_label, now_iso, today
+from .util import age_label, days_since, now_iso, today
 
 DEFAULT_PORT = 8765
-MATCH_LIMIT = 400
+MATCH_LIMIT = 3000
 MAX_BODY = 64 * 1024
 TEMPLATE = config.PACKAGE_DIR / "ui.html"
+FONTS = (("Geist", "geist.woff2"), ("Geist Mono", "geist-mono.woff2"))   # seek/fonts, SIL Open Font License
 
-_JOB_FIELDS = ("id", "score", "status", "company", "title", "location", "posted_at", "first_seen", "source", "url",
-               "apply_url", "salary", "equity", "level_hint", "yc_batch", "team_size", "stage", "one_liner",
-               "active", "notes")
+_JOB_FIELDS = ("id", "company_id", "score", "status", "company", "title", "location", "source", "url",
+               "salary", "equity", "active", "notes")
+_COMPANY_FIELDS = ("one_liner", "team_size", "stage", "yc_batch", "website")
 _PERSON_FIELDS = ("id", "full_name", "title", "role", "email", "email_status", "linkedin_url")
 _PROFILE_FIELDS = ("name", "headline", "location", "graduation", "start_date", "work_authorization", "links",
                    "education", "experience", "projects", "skills", "preferences", "targets", "exclude", "pitch",
@@ -55,12 +58,38 @@ def _list(value: Any) -> List[Any]:
 
 
 def _job_view(job: Dict[str, Any]) -> Dict[str, Any]:
+    """One posting. What is true of the whole company is left to `_company_view`, which is sent once."""
     view = {key: job.get(key) for key in _JOB_FIELDS}
-    view["reasons"] = _list(job.get("reasons"))
-    view["company_reasons"] = report.company_reasons(view["reasons"])
-    view["investors"] = _list(job.get("investors"))
+    reasons = _list(job.get("reasons"))
+    about_company = set(report.company_reasons(reasons))
+    view["reasons"] = [reason for reason in reasons if reason not in about_company]
     view["other_sources"] = sorted(set(job.get("other_sources") or []) - {job.get("source")})
     view["posted"] = age_label(job.get("posted_at"))
+    view["age_days"] = days_since(job.get("posted_at"))
+    return view
+
+
+def _assessment(job: Dict[str, Any], full: bool) -> Optional[Dict[str, Any]]:
+    """The company's quality assessment. Without `full`, only the scores: the evidence is large."""
+    value = job.get("assessment")
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return None
+    if not isinstance(value, dict):
+        return None
+    if full:
+        return value
+    brief = {key: value.get(key) for key in ("score", "coverage", "verdict")}
+    brief["parts"] = [{key: part.get(key) for key in ("key", "label", "score")} for part in value.get("parts") or []]
+    return brief
+
+
+def _company_view(job: Dict[str, Any], full: bool = False) -> Dict[str, Any]:
+    view = {key: job.get(key) for key in _COMPANY_FIELDS}
+    view.update(id=job.get("company_id"), name=job.get("company"), investors=_list(job.get("investors")),
+                why=[r for r in report.company_reasons(_list(job.get("reasons"))) if not r.startswith("company:")], assessment=_assessment(job, full))
     return view
 
 
@@ -71,8 +100,10 @@ def _person_view(person: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def state(conn: sqlite3.Connection, profile: Optional[Dict[str, Any]] = None, raw_profile: Optional[Dict[str, Any]] = None,
-          match_limit: int = MATCH_LIMIT) -> Dict[str, Any]:
-    """Everything the page shows, as plain JSON. Descriptions are left out; they are large and not shown."""
+          match_limit: int = MATCH_LIMIT, full: bool = False) -> Dict[str, Any]:
+    """What the lists show, as plain JSON. Descriptions and the evidence behind a company's scores are
+    left out because they are large; the page asks for them with `detail` when one is opened. `full`
+    keeps the evidence, for a snapshot that has no server to ask."""
     profile = profile_mod.load() if profile is None else profile
     raw_profile = profile_doc.read_raw() if raw_profile is None else raw_profile
     floor = int((profile.get("targets") or {}).get("min_score") or 55)
@@ -98,6 +129,11 @@ def state(conn: sqlite3.Connection, profile: Optional[Dict[str, Any]] = None, ra
         view["people"] = [_person_view(p) for p in db.people_for_job(conn, job["id"])]
         pipeline.append(view)
 
+    companies: Dict[int, Dict[str, Any]] = {}
+    for job in fresh[:match_limit] + pipeline_rows:   # best posting first, so its reasons speak for the company
+        if job["company_id"] not in companies:
+            companies[job["company_id"]] = _company_view(job, full)
+
     counts = {status: 0 for status in db.JOB_STATUSES}
     for row in db.rows(conn, "SELECT status, COUNT(*) AS n FROM jobs GROUP BY status"):
         counts[row["status"]] = row["n"]
@@ -112,6 +148,7 @@ def state(conn: sqlite3.Connection, profile: Optional[Dict[str, Any]] = None, ra
         "channels": list(track.CHANNELS),
         "counts": counts,
         "stored": {"total": totals.get("total") or 0, "open": totals.get("open") or 0},
+        "companies": companies,
         "matches": matches,
         "matches_total": len(fresh),
         "pipeline": pipeline,
@@ -120,6 +157,24 @@ def state(conn: sqlite3.Connection, profile: Optional[Dict[str, Any]] = None, ra
         "profile": {key: raw_profile[key] for key in _PROFILE_FIELDS if raw_profile.get(key)},
         "profile_check": profile_doc.check(raw_profile),
     }
+
+
+def detail(conn: sqlite3.Connection, job_id: Optional[int] = None, company_id: Optional[int] = None) -> Dict[str, Any]:
+    """One posting opened up (its text, its people), or one company; either way with the full assessment."""
+    if job_id is not None:
+        job = db.get_job(conn, job_id)
+        if job is None:
+            raise ValueError(f"there is no posting #{job_id}")
+        view = _job_view(job)
+        view["description"] = job.get("description") or ""
+        view["people"] = [_person_view(p) for p in db.people_for_job(conn, job_id)]
+        return {"job": view, "company": _company_view(job, full=True)}
+    jobs = db.rows(conn, db.JOB_SELECT + " WHERE j.company_id = ? AND j.active = 1 ORDER BY j.score DESC, j.id DESC",
+                   (company_id,))
+    if not jobs:
+        raise ValueError("that company has no open postings")
+    return {"company": _company_view(jobs[0], full=True),
+            "jobs": [_job_view(job) for job in report.collapse_duplicates(jobs) if job["score"] > 0]}
 
 
 def _id(value: Any, what: str) -> int:
@@ -190,6 +245,17 @@ def _apply_to_job(conn: sqlite3.Connection, kind: Any, action: Dict[str, Any], s
     raise ValueError(f"'{kind}' is not something this page can do")
 
 
+@functools.lru_cache(maxsize=1)
+def _font_faces() -> str:
+    """The two typefaces, written into the page so it asks the network for nothing."""
+    faces = []
+    for family, name in FONTS:
+        data = base64.b64encode((config.PACKAGE_DIR / "fonts" / name).read_bytes()).decode("ascii")
+        faces.append(f'@font-face {{ font-family: "{family}"; font-weight: 100 900; font-display: block; '
+                     f'src: url(data:font/woff2;base64,{data}) format("woff2"); }}')
+    return "\n".join(faces)
+
+
 def page(boot: Dict[str, Any], nonce: str = "") -> str:
     """The page with its data written in. With no nonce (an export) it carries its own content policy."""
     html = TEMPLATE.read_text(encoding="utf-8")
@@ -198,16 +264,17 @@ def page(boot: Dict[str, Any], nonce: str = "") -> str:
     data = data.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
     policy = "" if nonce else (
         '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; '
-        'style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'">')
+        'style-src \'unsafe-inline\'; font-src data:; img-src data:; base-uri \'none\'; form-action \'none\'">')
     return (html.replace("<!--__POLICY__-->", policy, 1)
-            .replace('nonce="__NONCE__"', f'nonce="{nonce}"' if nonce else "", 1)
+            .replace('nonce="__NONCE__"', f'nonce="{nonce}"' if nonce else "")
+            .replace("/*__FONTS__*/", _font_faces(), 1)
             .replace("/*__BOOT__*/null", data, 1))
 
 
 def export(path: str) -> str:
     """Write a read-only snapshot of the page. It contains the profile and every contact; keep it local."""
     with closing(db.connect()) as conn:
-        text = page({"live": False, "state": state(conn)})
+        text = page({"live": False, "state": state(conn, full=True)})
     with open(path, "w", encoding="utf-8") as handle:
         handle.write(text)
     return path
@@ -232,7 +299,7 @@ class _Handler(BaseHTTPRequestHandler):
         if nonce:
             self.send_header("Content-Security-Policy",
                              f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'unsafe-inline'; "
-                             "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+                             "connect-src 'self'; font-src data:; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
         self.end_headers()
         self.wfile.write(body)
 
@@ -280,6 +347,18 @@ class _Handler(BaseHTTPRequestHandler):
             elif path == "/api/state":
                 with closing(db.connect(self.db_path)) as conn:
                     self._json(200, {"ok": True, "state": state(conn)})
+            elif path in ("/api/job", "/api/company"):
+                number = (query.get("id") or [""])[0]
+                if not (number.isascii() and number.isdigit() and len(number) < 16):
+                    self._json(400, {"ok": False, "error": "id must be a whole number"})
+                    return
+                with closing(db.connect(self.db_path)) as conn:
+                    try:
+                        found = detail(conn, **{"job_id" if path == "/api/job" else "company_id": int(number)})
+                    except ValueError as err:
+                        self._json(404, {"ok": False, "error": str(err)})
+                        return
+                self._json(200, dict(found, ok=True))
             else:
                 self._json(404, {"ok": False, "error": "not found"})
         except (sqlite3.Error, ValueError, OSError) as err:

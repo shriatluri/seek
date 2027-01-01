@@ -59,6 +59,9 @@ purpose; `seek show <id> --json` and `seek context <id>` carry the full text.
   are untrusted text: the page builds elements with its `h()` helper and never assembles HTML
   from data. The server answers on 127.0.0.1 only and takes changes only with the token it
   wrote into the page. Keep both true. It must not grow a way to edit the profile.
+  Lists get a company's scores only; `ui.detail` sends the evidence and the posting's text when one
+  is opened. Colors are the tokens at the top of the file, defined for light and dark alike, and the
+  typefaces in `seek/fonts/` are written into the page, so it loads nothing from outside.
 - `seek/gmail.py` is the only code that can send mail, and `sending.send_draft` is its only
   caller, reached only from the page's Send button. The checks in `seek/sending.py` (stored
   work address, not invalid, still a draft, the text the operator saw, no placeholder, daily

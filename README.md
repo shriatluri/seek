@@ -88,13 +88,18 @@ bin/seek ui
 opens one page in your browser with everything in one place:
 
 - **Today**: counts for each stage, follow-ups that are due, drafts ready to send, the best new matches.
-- **Pipeline**: every posting you shortlisted, reached out about or applied to, with the people
-  at each company, their addresses and how sure each address is. Change a status or add a note here.
+- **Matches**: every unreviewed match by company, with search, a lowest score, and order by match,
+  company or age. Shortlist, mark applied or skip; each can be undone.
+- **Pipeline**: every posting you shortlisted, reached out about or applied to, and what each is waiting on.
 - **Outreach**: everyone you have a draft for or have written to. Read and edit a draft, then
   send it from the page with your Gmail (below), or copy it into your own mail and press
   "I sent it". Later record a reply, no reply or a bounce.
-- **Matches**: the unreviewed shortlist with search. Shortlist, mark applied or skip.
 - **Profile**: what seek knows about you and what it is still missing.
+
+Open a role for its people (and how sure each address is), why it fits, its text and your notes.
+Open a company for each part of its score with the evidence and a link to where it came from.
+The page follows your system's light or dark theme; the sun or moon at the top right switches it.
+`/` jumps to search and Esc goes back.
 
 The page never edits the profile, and sends mail only as described below. It is served on
 `127.0.0.1` only, so it is reachable from this machine and nowhere else. To use it with seek running on a server,
