@@ -59,6 +59,8 @@ purpose; `seek show <id> --json` and `seek context <id>` carry the full text.
   profile's shape, checks it for gaps and is the only code that writes it.
   `seek/track.py` holds the two writes that record progress (a posting's status, what happened
   to a message); the CLI and the page both call it.
+- `seek/fields.py` decides from the target roles whether engineering-only shortcuts apply. Do not assume an
+  engineer or a new graduate anywhere else.
 - `seek ui` serves `seek/ui.html`, one page with its data written in by `seek/ui.py`. Postings
   are untrusted text: the page builds elements with its `h()` helper and never assembles HTML
   from data. The server answers on 127.0.0.1 only and takes changes only with the token it
