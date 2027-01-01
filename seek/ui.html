@@ -158,6 +158,8 @@ details.draft summary:hover { color: var(--ink); }
 .step .name { color: var(--ink); }
 .step.later .name { color: var(--faint); }
 .step .meter { max-width: 420px; }
+.reading { list-style: none; max-width: 420px; margin-top: 14px; } .reading li { display: flex; justify-content: space-between; gap: 18px; padding: 3px 0; }
+.reading li.over { color: var(--faint); }
 .say { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-top: 14px; }
 .say code { font-size: 15px; color: var(--ink); border: 1px solid var(--line-2); border-radius: 6px; padding: 7px 14px; }
 
@@ -660,15 +662,19 @@ function pickRow(pick) {
     strip(a), a && a.score != null ? score(a.score, "Company quality out of 100") : null),
     h("div", { class: "roles" }, roleRow(pick.job)));
 }
-const SCAN_NAME = { simplify: "new-grad lists", hn: "Hacker News", yc: "Y Combinator companies", vc: "venture firms' boards", boards: "company boards" };
-/* "Reading venture firms' boards, 30 of 70", from the scan's own progress note. */
-function scanLine() {
-  const count = /(\d+)\/(\d+)/.exec(S.scan.note || "");
-  return S.scan.now ? "Reading " + (SCAN_NAME[S.scan.now] || S.scan.now) + (count ? ", " + num(count[1]) + " of " + num(count[2]) : "") : "Sorting what it found";
-}
+const SCAN_NAME = { simplify: "New-grad lists", hn: "Hacker News", yc: "Y Combinator companies", vc: "Venture firms' boards", boards: "Company boards" };
+/* The sources are read at the same time, so each says how far it has got. */
 function scanShare() {
-  const count = /(\d+)\/(\d+)/.exec(S.scan.note || ""), all = (S.scan.sources || []).length || 1;
-  return Math.min(1, ((S.scan.done || []).length + (S.scan.now && count ? count[1] / count[2] : 0)) / all);
+  const all = S.scan.sources || [], part = (name) => { const [done, total] = (S.scan.at || {})[name] || []; return (S.scan.done || []).includes(name) ? 1 : total ? done / total : 0; };
+  return all.length ? all.reduce((sum, name) => sum + part(name), 0) / all.length : 0;
+}
+function scanBlock() {
+  const share = Math.round(100 * scanShare()), over = S.scan.done || [];
+  return [h("div", { class: "meter", role: "progressbar", "aria-label": "Job boards read", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(share) }, h("i", { style: "width:" + share + "%" })),
+    h("ul", { class: "reading mono" }, (S.scan.sources || []).map((name) => {
+      const [done, total] = (S.scan.at || {})[name] || [], ended = over.includes(name);
+      return h("li", { class: ended ? "over" : "" }, h("span", null, SCAN_NAME[name] || name), h("span", null, ended ? "✓" : total > 1 ? num(done) + " of " + num(total) : "reading"));
+    }))];
 }
 function sayBox(words) {
   return h("div", { class: "say" }, h("code", null, words), button("Copy", () => copy(words, "Words"), "", { "data-k": "copy-words" }));
@@ -687,9 +693,9 @@ function tabSetup() {
         known ? about : begun ? [about, h("p", { class: "about" }, "Still to come: " + lacks.join(", ") + ".")]
           : [h("p", { class: "about" }, "Have your resume ready. Open Claude Code, Codex, Cursor or whichever agent you use, and say:"), sayBox(S.setup.say)]),
       step(2, false, !known && !S.scan, "It reads the job boards",
-        S.scan ? [h("p", { class: "about", role: "status" }, scanLine() + "."), h("div", { class: "meter", "aria-hidden": "true" }, h("i", { style: "width:" + Math.round(100 * scanShare()) + "%" }))]
+        S.scan ? scanBlock()
           : known ? [h("p", { class: "about" }, "It should start by itself. If it does not, say:"), sayBox("Run my first seek scan")]
-            : h("p", { class: "about" }, "Starts when it knows what you want. All of it takes several minutes; the first matches show up sooner.")),
+            : h("p", { class: "about" }, "Starts when it knows what you want. The first matches show up within a minute.")),
       step(3, false, !first.length, "You pick the ones you like",
         first.length ? [h("p", { class: "about" }, many(S.matches_total, "match", "matches") + " so far. ", h("a", { to: "matches" }, "See them all")), first.map((g) => companyRow(g, 1))]
           : h("p", { class: "about" }, "Your best matches appear here, each with why it fits.")))];
@@ -701,7 +707,7 @@ function tabToday() {
   const due = S.outreach.filter(isDue);
   const drafts = S.outreach.filter((o) => o.status === "drafted" && o.body);
   const bare = S.pipeline.filter((j) => j.status === "shortlisted" && !(j.people || []).length);
-  const out = [h("h1", null, "Today"), h("p", { class: "lede mono" }, (S.scan ? scanLine().toLowerCase() : "last scan " + when(S.last_scan)) + " · " + num(S.stored.open) + " open postings"),
+  const out = [h("h1", null, "Today"), h("p", { class: "lede mono" }, (S.scan ? "reading the job boards, " + Math.round(100 * scanShare()) + "% done" : S.last_scan ? "last scan " + when(S.last_scan) : "the first scan stopped early") + " · " + num(S.stored.open) + " open postings"),
     S.stored.total && !S.statuses.some((status) => status !== "new" && S.counts[status]) ? h("p", { class: "lede big" }, "Shortlist what you like and skip what you don't. Then ask your agent \u201cwho do I contact about\u2026\u201d and it finds the people and drafts a note.") : null,
     h("div", { class: "stats" }, stat("To review", S.matches_total, "matches"), stat("Shortlisted", inPipeline("shortlisted"), "pipeline"),
       stat("Reached out", inPipeline("reached"), "pipeline"), stat("Applied", inPipeline("applied"), "pipeline"),
