@@ -138,7 +138,7 @@ def cmd_profile(args: argparse.Namespace) -> int:
         _out(args, prof, f"{config.profile_path()}\n\n" + json.dumps(prof, indent=2, ensure_ascii=False))
         return 0
     if action == "check":
-        report_ = profile_doc.check(profile_mod.load())
+        report_ = profile_doc.check(profile_doc.read_raw())
         _out(args, report_, profile_doc.check_text(report_))
         return 0
     if action == "summary":
@@ -182,7 +182,7 @@ def cmd_profile(args: argparse.Namespace) -> int:
     rescored = None
     if profile_doc.changed_scoring(before, after) and not args.no_rescore:
         rescored = pipeline.rescore(db.connect(), profile_mod.load())
-    report_ = profile_doc.check(profile_mod.load())
+    report_ = profile_doc.check(profile_doc.read_raw())
     lines = [f"Saved {path}. The previous version is in {profile_doc.history_dir()}."]
     if rescored is not None:
         lines.append(f"Targets or exclusions changed: re-scored stored postings ({rescored} changed).")

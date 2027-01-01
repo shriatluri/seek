@@ -1,10 +1,13 @@
+import contextlib
+import io
 import json
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 from tests import support
-from seek import profile_doc
+from seek import cli, profile_doc
 
 FULL = {
     "name": "Test Person", "graduation": "May 2027", "start_date": "2027-06", "work_authorization": "US citizen",
@@ -33,6 +36,15 @@ class CheckTests(unittest.TestCase):
         self.assertIn("linkedin", report["questions"][1].lower())
         sections = {f["section"] for f in report["missing"]}
         self.assertTrue({"sources", "identity", "education", "experience", "targets", "pitch"} <= sections)
+
+    def test_the_command_asks_a_new_person_what_they_want(self):
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, {"SEEK_PROFILE": folder + "/none.json"}), \
+                contextlib.redirect_stdout(out):
+            cli.main(["profile", "check", "--json"])
+        said = [f["message"] for f in json.loads(out.getvalue())["missing"]]
+        for gap in ("no target roles", "no level", "no locations"):
+            self.assertIn(gap, said)
 
     def test_a_filled_profile_has_nothing_missing(self):
         report = profile_doc.check(FULL)
