@@ -46,6 +46,11 @@ Investors are ranked S to F in `seek/investor_tiers.json`. That ranking is opini
 in the profile (`targets.investor_tiers`), and name companies you want (`targets.companies`) to
 lift them.
 
+**Adds judgment.** A score cannot have a hunch, so an agent keeps its own list of up to ten picks
+(the `live-rankings` skill), each with a reason and a doubt. Picks never change a score. Skip one on
+the page and press "Say why": the agent reads that before its next list. `seek picks review` shows
+whether you keep its picks more often than the score's own top of the list.
+
 **Finds the people.** In order: founders and the hiring manager named on a YC posting,
 contacts printed in the posting, addresses the company publishes on its own site, and
 then, only if you set keys, Hunter and Apollo.
@@ -189,6 +194,7 @@ hosts block; `seek doctor` reports which you have. Without it, pattern addresses
 | `seek digest [--all]` | Markdown summary: new matches, in progress, follow-ups due |
 | `seek boards add "<company>"` | Watch a company's job board |
 | `seek vcs list` / `seek vcs add <host>` | The venture firms' portfolio boards being read |
+| `seek picks` / `seek picks review` | The agent's picks; how they are doing against the score |
 | `seek company show "<company>"` | How good it is, part by part, with the evidence |
 | `seek company research` / `facts "<company>" --file F` | Which companies to look up; store sourced facts |
 | `seek company refresh` | Re-read the free sources and judge every company again |
@@ -235,6 +241,7 @@ seek/sources/    job sources (ATS boards, VC portfolio boards, YC, HN, new-grad 
 seek/people/     who to contact, and ranking them
 seek/emails/     patterns, DNS, the mail-server check, the provider waterfall
 seek/pipeline.py scan and reach
+seek/picks.py    the agent's picks, kept apart from the scores
 seek/quality.py  how good a company is; seek/facts.py holds the sourced facts it reads
 seek/cli.py      the commands
 ```

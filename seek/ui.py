@@ -30,7 +30,7 @@ from contextlib import closing
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import config, db, gmail, outreach as outreach_mod, profile as profile_mod, profile_doc
-from . import report, sending, track
+from . import picks, report, sending, track
 from .util import age_label, days_since, now_iso, today
 
 DEFAULT_PORT = 8765
@@ -129,8 +129,13 @@ def state(conn: sqlite3.Connection, profile: Optional[Dict[str, Any]] = None, ra
         view["people"] = [_person_view(p) for p in db.people_for_job(conn, job["id"])]
         pipeline.append(view)
 
+    agent_picks = picks.current(conn)
+    picked_rows = [db.get_job(conn, pick["job_id"]) for pick in agent_picks["picks"]]
+    for pick, job in zip(agent_picks["picks"], picked_rows):   # a pick may score below the floor, so it brings its role
+        pick["job"] = _job_view(job)
+
     companies: Dict[int, Dict[str, Any]] = {}
-    for job in fresh[:match_limit] + pipeline_rows:   # best posting first, so its reasons speak for the company
+    for job in fresh[:match_limit] + pipeline_rows + picked_rows:   # best posting first, so its reasons speak for the company
         if job["company_id"] not in companies:
             companies[job["company_id"]] = _company_view(job, full)
 
@@ -151,6 +156,7 @@ def state(conn: sqlite3.Connection, profile: Optional[Dict[str, Any]] = None, ra
         "companies": companies,
         "matches": matches,
         "matches_total": len(fresh),
+        "picks": agent_picks,
         "pipeline": pipeline,
         "outreach": outreach,
         "mail": sending.status(conn),

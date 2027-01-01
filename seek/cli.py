@@ -10,7 +10,7 @@ from typing import Any, Dict, List, Optional
 
 from . import __version__, company as company_mod
 from . import config, db, facts as facts_mod, gmail, http, outreach, pipeline, profile as profile_mod, profile_doc
-from . import quality, report, track, ui
+from . import picks, quality, report, track, ui
 from .emails import dns, smtp, waterfall
 from .people import PERSON_ROLE_HELP, classify_title, finder, rank_for_job
 from .sources import ats, vc
@@ -489,6 +489,27 @@ def cmd_track(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_picks(args: argparse.Namespace) -> int:
+    conn = db.connect()
+    if args.action == "review":
+        found = picks.review(conn)
+        _out(args, found, "\n".join(picks.review_lines(found)))
+        return 0
+    if args.action == "set":
+        if not args.file:
+            raise SystemExit("usage: seek picks set --file picks.json   (use - for standard input)")
+        try:
+            raw = facts_mod.parse_file(sys.stdin.read() if args.file == "-" else Path(args.file).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as err:
+            raise SystemExit(f"Could not read {args.file}: {err}")
+        clean, problems = picks.validate(conn, raw)
+        if problems:
+            raise SystemExit("Nothing was stored. Fix these and run it again:\n" + "\n".join(f"  - {p}" for p in problems))
+        picks.save(conn, clean)
+    _out(args, picks.current(conn), "\n".join(picks.lines(conn)))
+    return 0
+
+
 def _parsed(company: Dict[str, Any]) -> Dict[str, Any]:
     """A company row with its assessment as an object, not a string of JSON."""
     return dict(company, assessment=json.loads(company["assessment"]) if company.get("assessment") else None)
@@ -815,6 +836,12 @@ def build_parser() -> argparse.ArgumentParser:
     cmd.add_argument("status", choices=db.JOB_STATUSES)
     cmd.add_argument("jobs", nargs="+")
     cmd.add_argument("--note")
+
+    cmd = add("picks", cmd_picks, "the agent's own shortlist with its reasons, kept apart from the scores")
+    cmd.add_argument("action", nargs="?", default="show", choices=("show", "set", "review"),
+                     help="show: the current picks | set --file F: store a new list, best first | review: what the "
+                          "operator did with past picks, against the score's own list, and the taste notes")
+    cmd.add_argument("--file", help='JSON: {"picks": [{"job": id, "why": "...", "doubt": "..."}]}, or - for standard input')
 
     cmd = add("company", cmd_company, "show how good a company is and why, store facts about it, or correct its domain")
     cmd.add_argument("action", choices=("show", "research", "facts", "drop-fact", "refresh", "set-domain"),

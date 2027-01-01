@@ -264,9 +264,10 @@ function join(parts, sep) { return parts.filter(Boolean).join(sep || " · "); }
 
 /* ---- talking to the server ---- */
 let toastTimer = 0;
-function toast(message, bad, undo) {
+function toast(message, bad, undo, why) {
   const el = document.getElementById("toast");
-  el.replaceChildren(h("span", null, message), undo ? h("button", { type: "button", on: { click: () => { el.className = ""; undo(); } } }, "Undo") : "");
+  el.replaceChildren(h("span", null, message), undo ? h("button", { type: "button", on: { click: () => { el.className = ""; undo(); } } }, "Undo") : "",
+    why ? h("button", { type: "button", "data-k": "say-why", on: { click: () => { el.className = ""; why(); } } }, "Say why") : "");
   el.className = "show" + (bad ? " bad" : "");
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { el.className = ""; }, bad || undo ? 6000 : 2600);
@@ -286,7 +287,7 @@ async function copy(text, label) {
 }
 let busy = false;
 async function act(action, options) {
-  const { sure, done, undo } = options || {};
+  const { sure, done, undo, why } = options || {};
   if (!LIVE || busy) return;
   if (sure && !window.confirm(sure)) return;
   busy = true;
@@ -300,7 +301,7 @@ async function act(action, options) {
     S = data.state;
     if (done) done();
     renew();
-    toast(data.message, false, undo);
+    toast(data.message, false, undo, why);
   } catch (err) {
     toast(err instanceof TypeError ? "Could not reach seek. Is `seek ui` still running?" : err.message, true);
   } finally {
@@ -344,7 +345,11 @@ async function load(key) {
 }
 function setStatus(job, status) {
   const before = job.status;
-  act({ kind: "status", job: job.id, status }, { undo: () => act({ kind: "status", job: job.id, status: before }) });
+  const why = () => {   // the reason is what the picks learn from
+    const note = (window.prompt("Why not " + job.company + "? The agent reads this before its next picks.") || "").trim();
+    if (note) act({ kind: "status", job: job.id, status, note });
+  };
+  act({ kind: "status", job: job.id, status }, { undo: () => act({ kind: "status", job: job.id, status: before }), why: status === "skipped" ? why : null });
 }
 
 /* ---- shared pieces ---- */
@@ -620,6 +625,16 @@ function pageCompany() {
 }
 
 /* ---- tabs ---- */
+function pickRow(pick) {
+  const a = (companyOf(pick.company_id) || {}).assessment;
+  const moved = pick.fresh ? "new today" : pick.was && pick.was !== pick.place ? (pick.was > pick.place ? "up from " : "down from ") + pick.was : null;
+  return h("div", { class: "row" }, h("div", { class: "head" },
+    h("div", { class: "main" }, h("div", { class: "name" }, pick.place + ". ", h("a", { to: "company/" + pick.company_id }, pick.job.company)),
+      h("div", { class: "about" }, pick.why), h("div", { class: "about mute" }, "Doubt: " + pick.doubt),
+      h("div", { class: "mono", style: "margin-top:5px" }, join([pick.score_place ? "number " + pick.score_place + " by score" : null, moved]))),
+    strip(a), a && a.score != null ? score(a.score, "Company quality out of 100") : null),
+    h("div", { class: "roles" }, roleRow(pick.job)));
+}
 function tabToday() {
   const inPipeline = (status) => S.pipeline.filter((j) => j.status === status).length;
   const stat = (label, value, tab) => h("a", { to: tab, class: value ? "" : "zero" }, h("div", { class: "value" }, num(value)), h("div", { class: "label" }, label));
@@ -631,10 +646,12 @@ function tabToday() {
       stat("Reached out", inPipeline("reached"), "pipeline"), stat("Applied", inPipeline("applied"), "pipeline"),
       stat("Interviewing", inPipeline("interviewing"), "pipeline"), stat("Offers", inPipeline("offer"), "pipeline"))];
   if (due.length) out.push(section("Follow up", due.map(outreachRow)));
+  const picks = (S.picks && S.picks.picks) || [], picked = new Set(picks.map((p) => p.company_id));
+  if (picks.length) out.push(section("The agent's picks", picks.map(pickRow), h("span", { class: "mono" }, "its judgment, " + day(S.picks.made_at))));
   if (bare.length) out.push(section("Shortlisted, nobody to write to yet", bare.map(pipelineRow)));
   if (drafts.length) out.push(section("Drafts ready to send", drafts.slice(0, 5).map(outreachRow),
     drafts.length > 5 ? h("a", { to: "outreach", class: "small" }, "All " + drafts.length) : null));
-  out.push(section("Best new matches", listOf(groupByCompany(S.matches).slice(0, 6).map((g) => companyRow(g, 2)), "No new matches. Run `seek scan` to look again."),
+  out.push(section(picks.length ? "Next by score" : "Best new matches", listOf(groupByCompany(S.matches).filter((g) => !picked.has(g.id)).slice(0, 6).map((g) => companyRow(g, 2)), "No new matches. Run `seek scan` to look again."),
     S.matches_total ? h("a", { to: "matches", class: "small" }, "All " + num(S.matches_total)) : null));
   return out;
 }

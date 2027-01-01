@@ -163,6 +163,18 @@ CREATE TABLE IF NOT EXISTS company_history (
     value REAL NOT NULL,
     UNIQUE(company_id, metric, source, seen_on)
 );
+CREATE TABLE IF NOT EXISTS picks (
+    id INTEGER PRIMARY KEY,
+    made_at TEXT NOT NULL,
+    source TEXT NOT NULL,
+    place INTEGER NOT NULL,
+    company_id INTEGER NOT NULL REFERENCES companies(id),
+    job_id INTEGER NOT NULL REFERENCES jobs(id),
+    score_place INTEGER,
+    why TEXT,
+    doubt TEXT
+);
+CREATE INDEX IF NOT EXISTS picks_run ON picks(source, made_at);
 """
 
 JOB_STATUSES = ("new", "shortlisted", "reached", "applied", "interviewing", "offer", "rejected", "skipped")
@@ -188,6 +200,7 @@ _ADDED_COLUMNS = (
     ("companies", "investors", "TEXT"),   # JSON list of investor names, from VC job boards
     ("companies", "stage", "TEXT"),       # funding stage as the source reported it, e.g. 'seed'
     ("companies", "assessment", "TEXT"),  # JSON from quality.assess: how good the company is, and why
+    ("jobs", "status_at", "TEXT"),        # when the operator last decided on it
     ("boards", "origin", "TEXT"),         # 'seed', 'manual' or 'vc' (found through a VC board)
     ("outreach", "sent_via", "TEXT"),     # 'gmail' when the page sent it; empty when the operator sent it elsewhere
     ("outreach", "sent_at", "TEXT"),
