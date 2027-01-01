@@ -145,6 +145,34 @@ def remove_skills(target: Path) -> int:
 
 # --- the command ----------------------------------------------------------------
 
+def _is_seek(path: Path) -> bool:
+    """Whether a link leads to the launcher of some seek checkout (this one or another)."""
+    target = Path(os.path.realpath(str(path)))
+    return target.name == "seek" and (target.parent.parent / "seek" / "cli.py").is_file()
+
+
+def link_command(home: Path) -> Dict[str, Any]:
+    link = home / ".local" / "bin" / "seek"
+    if os.path.lexists(str(link)):
+        if not link.is_symlink() or (link.exists() and not _is_seek(link)):
+            return {"path": str(link), "linked": False, "on_path": False}
+        link.unlink()
+    link.parent.mkdir(parents=True, exist_ok=True)
+    link.symlink_to(COMMAND)
+    on_path = str(link.parent) in os.environ.get("PATH", "").split(os.pathsep)
+    return {"path": str(link), "linked": True, "on_path": on_path}
+
+
+def unlink_command(home: Path) -> bool:
+    link = home / ".local" / "bin" / "seek"
+    if link.is_symlink() and os.path.realpath(str(link)) == os.path.realpath(str(COMMAND)):
+        link.unlink()
+        return True
+    return False
+
+
+# --- the two entry points -------------------------------------------------------
+
 def profile_lacks(prof: Dict[str, Any]) -> List[str]:
     """What a first scan and a first draft cannot do without. Takes the profile as written: the
     defaults `profile.load` fills in would hide what was never asked."""
