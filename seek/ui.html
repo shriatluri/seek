@@ -147,6 +147,8 @@ details.draft summary:hover { color: var(--ink); }
 .entry ul { margin-top: 8px; padding-left: 16px; } .entry li { margin-bottom: 6px; }
 .entry .tags { margin-top: 8px; }
 .meter { height: 2px; background: var(--line-2); margin-top: 18px; } .meter > i { display: block; height: 2px; background: var(--ink); }
+.drop { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-top: 18px; padding: 22px 20px; border: 1px dashed var(--line-2); border-radius: 8px; font-size: 14px; color: var(--mute); transition: border-color 0.12s, color 0.12s; }
+.drop.over { border-color: var(--ink); color: var(--ink); }
 .findings { list-style: none; } .findings li { padding: 12px 0; border-bottom: 1px solid var(--line); }
 
 .steps { list-style: none; margin-top: 44px; border-top: 1px solid var(--line); }
@@ -792,6 +794,25 @@ function entry(side, head, summary, points, tags) {
     (points || []).length ? h("ul", null, points.map((item) => h("li", null, typeof item === "string" ? item : item.text))) : null,
     (tags || []).length ? h("p", { class: "mono tags" }, tags.join(", ")) : null));
 }
+const MAX_LETTER = 15 * 1024 * 1024;
+async function addLetter(file) {
+  if (!LIVE || busy || !file) return;
+  if (file.size > MAX_LETTER) { toast("That file is larger than 15 MB.", true); return; }
+  busy = true;
+  try {
+    const response = await fetch("/api/offers", { method: "POST", body: file,
+      headers: { "Content-Type": "application/pdf", "X-Seek-Token": BOOT.token, "X-File-Name": encodeURIComponent(file.name) } });
+    const data = await response.json();
+    if (!data.ok) throw new Error(data.error || "The letter was not saved.");
+    S = data.state;
+    renew();
+    toast(data.message);
+  } catch (err) {
+    toast(err instanceof TypeError ? "Could not reach seek. Run `seek open` to start it again." : err.message[0].toUpperCase() + err.message.slice(1), true);
+  } finally {
+    busy = false;
+  }
+}
 function money(value, currency) {
   return value == null ? null : Number(value).toLocaleString(undefined, { style: "currency", currency: currency || "USD", maximumFractionDigits: 0 });
 }
@@ -826,7 +847,12 @@ function offerRow(o) {
       ["First year, about", now.first_year && cash("first_year")], ["Notes", now.notes]]) : null);
 }
 function offersSection() {
-  return section("Offers you hold", [S.offers.map(offerRow),
+  const pick = h("input", { type: "file", accept: "application/pdf,.pdf", hidden: true, "aria-label": "Offer letter", on: { change: () => addLetter(pick.files[0]) } });
+  const zone = h("div", { class: "drop", on: {
+    dragover: () => zone.classList.add("over"), dragleave: (event) => { if (!zone.contains(event.relatedTarget)) zone.classList.remove("over"); },
+    drop: (event) => { zone.classList.remove("over"); addLetter(event.dataTransfer.files[0]); } } },
+    h("span", null, "Drop an offer letter here (PDF), or"), button("choose a file", () => pick.click(), "", { "data-k": "offer-pick", style: "color:var(--ink)" }), pick);
+  return section("Offers you hold", [S.offers.map(offerRow), zone,
     h("p", { class: "hint" }, "Optional. Your agent weighs other jobs against it. It changes no score, and its amounts stay out of your drafts and hidden here until you ask.")]);
 }
 function tabProfile() {
