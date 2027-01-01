@@ -59,6 +59,9 @@ purpose; `seek show <id> --json` and `seek context <id>` carry the full text.
   profile's shape, checks it for gaps and is the only code that writes it.
   `seek/track.py` holds the two writes that record progress (a posting's status, what happened
   to a message); the CLI and the page both call it.
+- `seek/live.py` keeps the page running in the background (`seek open`) and passes a scan's progress to it
+  through `data/scan.json`. Until `last_scan` is set the page shows the setup steps. An open page asks
+  `/api/progress` every few seconds, so keep that cheap; it reloads when `ui.mark` changes.
 - `seek/fields.py` decides from the target roles whether engineering-only shortcuts apply. Do not assume an
   engineer or a new graduate anywhere else.
 - `seek ui` serves `seek/ui.html`, one page with its data written in by `seek/ui.py`. Postings
