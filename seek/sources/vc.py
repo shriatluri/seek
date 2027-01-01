@@ -23,12 +23,11 @@ import base64
 import hashlib
 import json
 import re
-from concurrent.futures import ThreadPoolExecutor
-from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Dict, Iterable, Iterator, List, Optional, Tuple
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from .. import fields, http
-from ..util import parse_date
+from ..util import as_done, parse_date
 from . import looks_remote, make_job
 
 PLATFORMS = ("getro", "consider")
@@ -342,46 +341,48 @@ def scan_board(board: Dict[str, Any], profile: Dict[str, Any]) -> List[Dict[str,
     raise ValueError(f"unknown platform '{board['platform']}', expected one of {', '.join(PLATFORMS)}")
 
 
-def scan(boards: List[Dict[str, Any]], profile: Dict[str, Any], workers: int = 6,
-         progress: Optional[Callable[[int, int], None]] = None) -> Tuple[List[Dict[str, Any]], Dict[int, int], List[str]]:
-    """Read every board, a few at a time. Returns (postings, {board id: count}, failures).
+Board = Dict[str, Any]
+Job = Dict[str, Any]
 
-    A posting listed by several boards comes back once, carrying every investor that listed it.
+
+def read(boards: List[Board], profile: Dict[str, Any], workers: int = 12) -> Iterator[Tuple[Board, List[Job], Optional[str]]]:
+    """Read every board, several at a time: (board, its postings, what went wrong) as each one finishes.
+
+    Every board is a site of its own, and `http` keeps each to the pace it asks for, however many are read at once.
     """
-    def one(board: Dict[str, Any]) -> Tuple[Dict[str, Any], List[Dict[str, Any]], Optional[str]]:
+    def one(board: Board) -> Tuple[List[Job], Optional[str]]:
         try:
-            return board, scan_board(board, profile), None
+            return scan_board(board, profile), None
         except (http.NetError, ValueError, KeyError, TypeError) as err:
-            return board, [], str(err)
+            return [], f"{board['name']} ({board['host']}): {err}"
 
-    merged: Dict[str, Dict[str, Any]] = {}
-    counts: Dict[int, int] = {}
-    failed: List[str] = []
-    done = 0
-    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-        for board, jobs, error in pool.map(one, boards):
-            done += 1
-            if progress:
-                progress(done, len(boards))
-            if error:
-                failed.append(f"{board['name']} ({board['host']}): {error}")
-                continue
-            counts[board["id"]] = len(jobs)
-            for job in jobs:
-                kept = merged.setdefault(job["uid"], job)
-                if kept is not job:
-                    for key, target in (("investors", kept["company"]), ("vc_boards", kept["extra"])):
-                        source = job["company"] if key == "investors" else job["extra"]
-                        for name in source.get(key) or []:
-                            if name not in target.setdefault(key, []):
-                                target[key].append(name)
-                    for key in ("domain", "domain_source", "team_size", "stage", "tags"):
-                        if job["company"].get(key) and not kept["company"].get(key):
-                            kept["company"][key] = job["company"][key]
-                    for key in ("level_hint", "salary", "location", "posted_at"):
-                        if job.get(key) and not kept.get(key):
-                            kept[key] = job[key]
-    return list(merged.values()), counts, failed
+    for board, (jobs, error) in as_done(one, boards, workers):
+        yield board, jobs, error
+
+
+def merge(known: Dict[str, Job], jobs: Iterable[Job]) -> List[Job]:
+    """Add one board's postings to those already known, by uid, and return them as they now stand.
+
+    A posting listed by several boards is one posting, carrying every investor that listed it.
+    """
+    merged = []
+    for job in jobs:
+        kept = known.setdefault(job["uid"], job)
+        merged.append(kept)
+        if kept is job:
+            continue
+        for key, target in (("investors", kept["company"]), ("vc_boards", kept["extra"])):
+            source = job["company"] if key == "investors" else job["extra"]
+            for name in source.get(key) or []:
+                if name not in target.setdefault(key, []):
+                    target[key].append(name)
+        for key in ("domain", "domain_source", "team_size", "stage", "tags"):
+            if job["company"].get(key) and not kept["company"].get(key):
+                kept["company"][key] = job["company"][key]
+        for key in ("level_hint", "salary", "location", "posted_at"):
+            if job.get(key) and not kept.get(key):
+                kept[key] = job[key]
+    return merged
 
 
 def detect(host_or_url: str) -> Dict[str, Any]:

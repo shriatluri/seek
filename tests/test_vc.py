@@ -201,13 +201,23 @@ class ScanAndDetectTests(NetCase):
                 return 200, consider_html(), ["session=abc; path=/"]
             return 200, json.dumps({"jobs": [consider_row(shared)], "meta": {}}), []
         self.serve(answer)
-        jobs, counts, failed = vc.scan([ACCEL, SEQUOIA], support.PROFILE, workers=1)
+        jobs, counts, failed = self.read_all()
         self.assertEqual(failed, [])
         self.assertEqual(counts, {1: 1, 2: 1})
         self.assertEqual(len(jobs), 1)
         self.assertEqual(jobs[0]["company"]["investors"], ["Accel", "Sequoia Capital"])
         self.assertEqual(jobs[0]["company"]["domain"], "boltlabs.example")  # filled in from the second board
         self.assertEqual(jobs[0]["extra"]["vc_boards"], ["Accel", "Sequoia Capital"])
+
+    def read_all(self):
+        known, counts, failed = {}, {}, []
+        for board, jobs, error in vc.read([ACCEL, SEQUOIA], support.PROFILE, workers=1):
+            vc.merge(known, jobs)
+            if error:
+                failed.append(error)
+            else:
+                counts[board["id"]] = len(jobs)
+        return list(known.values()), counts, failed
 
     def test_one_failing_board_does_not_stop_the_rest(self):
         def answer(url, method, params, body):
@@ -217,7 +227,7 @@ class ScanAndDetectTests(NetCase):
                 return 200, consider_html(), []
             return 200, json.dumps({"jobs": [consider_row("https://bolt.example/1")], "meta": {}}), []
         self.serve(answer)
-        jobs, counts, failed = vc.scan([ACCEL, SEQUOIA], support.PROFILE, workers=1)
+        jobs, counts, failed = self.read_all()
         self.assertEqual(len(jobs), 1)
         self.assertEqual(len(failed), 1)
         self.assertIn("Accel", failed[0])

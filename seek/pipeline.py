@@ -234,9 +234,18 @@ def _scan_vc(conn: sqlite3.Connection, profile: Dict[str, Any], say: Callable[[s
         say("vc: no VC boards watched. Add the starter list with: seek vcs seed")
         return {"seen": 0, "kept": 0, "new": 0, "new_ids": [], "failed": [], "watched": []}
     say(f"VC boards: reading {len(boards)}")
-    raw, counts, failed = vc.scan(
-        boards, profile,
-        progress=lambda done, total: say(f"  VC boards {done}/{total}") if done % 10 == 0 or done == total else None)
+    known: Dict[str, Dict[str, Any]] = {}
+    counts: Dict[int, int] = {}
+    failed: List[str] = []
+    for done, (board, jobs, error) in enumerate(vc.read(boards, profile), 1):
+        vc.merge(known, jobs)
+        if error:
+            failed.append(error)
+        else:
+            counts[board["id"]] = len(jobs)
+        if done % 10 == 0 or done == len(boards):
+            say(f"  VC boards {done}/{len(boards)}")
+    raw = list(known.values())
     # Best first, so the description budget goes to the likeliest matches.
     raw.sort(key=lambda job: -score_job(_score_view(job), profile)[0])
     stats = ingest(conn, raw, profile, hydrate_cap=VC_HYDRATE_CAP)
