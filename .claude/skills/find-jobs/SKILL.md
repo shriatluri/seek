@@ -10,8 +10,8 @@ Scanning is free: no keys, no credits.
 
 ## Steps
 
-1. **Check the setup once per session.** `seek doctor`. If the profile check fails, stop and
-   tell the operator to copy `profile.example.json` to `profile.json` and fill it in.
+1. **Check the setup once per session.** `seek doctor`. If the profile check fails, stop
+   scanning and use the `setup` skill first.
 
 2. **Scan.** `seek scan --quiet --json`
    - Sources: `yc` (the 250 best-fitting hiring YC companies), `hn` (latest Who is Hiring
