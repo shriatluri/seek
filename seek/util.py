@@ -4,8 +4,9 @@ from __future__ import annotations
 import html
 import re
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
-from typing import Optional, Tuple
+from typing import Any, Callable, Iterable, Iterator, Optional, Tuple
 from urllib.parse import urlsplit
 
 _TAG_BREAK = re.compile(r"(?i)<\s*(br|/p|/div|/li|/h[1-6]|/tr|li)\b[^>]*>")
@@ -174,3 +175,20 @@ def split_name(full_name: str) -> Tuple[str, str]:
 def clip(text: Optional[str], limit: int) -> str:
     text = (text or "").strip()
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+def as_done(work: Callable[[Any], Any], items: Iterable[Any], workers: int) -> Iterator[Tuple[Any, Any]]:
+    """Run `work` on every item, a few at a time, and give (item, result) as each one finishes.
+
+    Items are started in order, so put first what should be ready first. Whoever stops asking for more
+    (or is stopped) drops the items not started yet.
+    """
+    pool = ThreadPoolExecutor(max_workers=max(1, workers))
+    started = {pool.submit(work, item): item for item in items}
+    try:
+        for done in as_completed(started):
+            yield started[done], done.result()
+    finally:
+        for future in started:
+            future.cancel()
+        pool.shutdown(wait=False)
