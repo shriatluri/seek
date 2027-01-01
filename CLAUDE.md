@@ -18,6 +18,7 @@ Use the skills in `.claude/skills/`:
 - `rate-companies`: look up companies little is known about and store sourced facts, so the ranking improves.
 - `live-rankings`: the agent's own picks, by judgment, beside the score; runs on a schedule and learns from skips.
 - `track`: record what was sent, replies, bounces and application status.
+- `offers`: read the offers the operator already holds and weigh other jobs against them.
 
 Add `--json` to any command for structured output. List commands omit descriptions on
 purpose; `seek show <id> --json` and `seek context <id>` carry the full text.
@@ -66,6 +67,9 @@ purpose; `seek show <id> --json` and `seek context <id>` carry the full text.
 - `seek/live.py` keeps the page running in the background (`seek open`) and passes a scan's progress to it
   through `data/scan.json`. Until `last_scan` is set the page shows the setup steps. An open page asks
   `/api/progress` every few seconds, so keep that cheap; it reloads when `ui.mark` changes.
+- `seek/offers.py` holds offers in hand. They are private: they change no score, the page is sent no amount
+  until one is opened, a snapshot leaves them out, and `seek draft` refuses a text that repeats an amount.
+  Every field is optional; do not make one required.
 - `seek/fields.py` decides from the target roles whether engineering-only shortcuts apply. Do not assume an
   engineer or a new graduate anywhere else.
 - `seek demo` keeps its data under `data/demo/`, offline, and its people and companies are invented. Keep real
@@ -74,6 +78,7 @@ purpose; `seek show <id> --json` and `seek context <id>` carry the full text.
   are untrusted text: the page builds elements with its `h()` helper and never assembles HTML
   from data. The server answers on 127.0.0.1 only and takes changes only with the token it
   wrote into the page. Keep both true. It must not grow a way to edit the profile.
+  The one file it takes is an offer letter, kept unread in `data/offers/` for an agent to read.
   Lists get a company's scores only; `ui.detail` sends the evidence and the posting's text when one
   is opened. Colors are the tokens at the top of the file, defined for light and dark alike, and the
   typefaces in `seek/fonts/` are written into the page, so it loads nothing from outside.

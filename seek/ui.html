@@ -147,6 +147,8 @@ details.draft summary:hover { color: var(--ink); }
 .entry ul { margin-top: 8px; padding-left: 16px; } .entry li { margin-bottom: 6px; }
 .entry .tags { margin-top: 8px; }
 .meter { height: 2px; background: var(--line-2); margin-top: 18px; } .meter > i { display: block; height: 2px; background: var(--ink); }
+.drop { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-top: 18px; padding: 22px 20px; border: 1px dashed var(--line-2); border-radius: 8px; font-size: 14px; color: var(--mute); transition: border-color 0.12s, color 0.12s; }
+.drop.over { border-color: var(--ink); color: var(--ink); }
 .findings { list-style: none; } .findings li { padding: 12px 0; border-bottom: 1px solid var(--line); }
 
 .steps { list-style: none; margin-top: 44px; border-top: 1px solid var(--line); }
@@ -704,6 +706,8 @@ function tabToday() {
     h("div", { class: "stats" }, stat("To review", S.matches_total, "matches"), stat("Shortlisted", inPipeline("shortlisted"), "pipeline"),
       stat("Reached out", inPipeline("reached"), "pipeline"), stat("Applied", inPipeline("applied"), "pipeline"),
       stat("Interviewing", inPipeline("interviewing"), "pipeline"), stat("Offers", inPipeline("offer"), "pipeline"))];
+  const offers = S.offers.filter((o) => o.days_left != null);
+  if (offers.length) out.push(section("Offers to decide on", offers.map((o) => h("div", { class: "row" }, h("a", { to: "profile", class: "name" }, offerName(o)), h("div", { class: "about" }, decideBy(o))))));
   if (due.length) out.push(section("Follow up", due.map(outreachRow)));
   const picks = (S.picks && S.picks.picks) || [], picked = new Set(picks.map((p) => p.company_id));
   if (picks.length) out.push(section("The agent's picks", picks.map(pickRow), h("span", { class: "mono" }, "its judgment, " + day(S.picks.made_at))));
@@ -792,6 +796,67 @@ function entry(side, head, summary, points, tags) {
     (points || []).length ? h("ul", null, points.map((item) => h("li", null, typeof item === "string" ? item : item.text))) : null,
     (tags || []).length ? h("p", { class: "mono tags" }, tags.join(", ")) : null));
 }
+const MAX_LETTER = 15 * 1024 * 1024;
+async function addLetter(file) {
+  if (!LIVE || busy || !file) return;
+  if (file.size > MAX_LETTER) { toast("That file is larger than 15 MB.", true); return; }
+  busy = true;
+  try {
+    const response = await fetch("/api/offers", { method: "POST", body: file,
+      headers: { "Content-Type": "application/pdf", "X-Seek-Token": BOOT.token, "X-File-Name": encodeURIComponent(file.name) } });
+    const data = await response.json();
+    if (!data.ok) throw new Error(data.error || "The letter was not saved.");
+    S = data.state;
+    renew();
+    toast(data.message);
+  } catch (err) {
+    toast(err instanceof TypeError ? "Could not reach seek. Run `seek open` to start it again." : err.message[0].toUpperCase() + err.message.slice(1), true);
+  } finally {
+    busy = false;
+  }
+}
+function money(value, currency) {
+  return value == null ? null : Number(value).toLocaleString(undefined, { style: "currency", currency: currency || "USD", maximumFractionDigits: 0 });
+}
+const shown = new Map();  /* offer id -> its amounts, once the operator asked to see them */
+async function showAmounts(offer) {
+  if (shown.delete(offer.id)) { render(); return; }
+  try {
+    const data = await (await fetch("/api/offer?id=" + offer.id)).json();
+    if (!data.ok) throw new Error(data.error);
+    shown.set(offer.id, data.offer);
+    render();
+  } catch (err) { toast("Could not read that offer. Reload the page.", true); }
+}
+const offerName = (o) => join([o.company, o.role], ", ") || o.letter_name || "An offer";
+function decideBy(o) {
+  if (o.days_left == null) return null;
+  return h("span", { class: o.days_left <= 7 ? "late" : "" }, o.days_left < 0 ? "deadline passed " + day(o.deadline) : "decide by " + day(o.deadline) + (o.days_left ? ", " + many(o.days_left, "day") + " left" : ", today"));
+}
+function offerRow(o) {
+  const full = shown.get(o.id), now = full && full.updated_at === o.updated_at ? full : null;
+  if (!now) shown.delete(o.id);      /* it changed since, so it is hidden again */
+  const cash = (key) => now && money(now[key], now.currency);
+  const about = [o.level, o.location, o.start_date ? "starts " + (o.start_date.length === 7 ? month(o.start_date) : day(o.start_date)) : null, o.status === "open" ? null : o.status].filter(Boolean).join(" · "), by = decideBy(o);
+  return h("div", { class: "row" }, h("div", { class: "head" },
+    h("div", { class: "main" }, h("div", { class: "name" }, offerName(o)),
+      h("div", { class: "about" }, o.read_at ? [about, about && by ? " · " : null, by] : "Not read yet. Say this to your agent:"),
+      o.read_at ? null : sayBox("Read my offer letter")),
+    h("div", { class: "acts" }, o.terms ? button(now ? "Hide amounts" : "Show amounts", () => showAmounts(o), "", { "data-k": "offer-show-" + o.id, "aria-expanded": now ? "true" : "false" }) : null,
+      button("Remove", () => act({ kind: "offer_remove", offer: o.id }, { sure: "Remove this offer and seek's copy of its letter?" }), "", { "data-k": "offer-rm-" + o.id }))),
+    now ? facts([["Base", cash("base")], ["Bonus", cash("bonus")], ["Sign-on", cash("sign_on")],
+      ["Equity", join([cash("equity_value"), now.equity, now.equity_years ? "over " + many(now.equity_years, "year") : null])], ["Vesting", now.vesting],
+      ["First year, about", now.first_year && cash("first_year")], ["Notes", now.notes]]) : null);
+}
+function offersSection() {
+  const pick = h("input", { type: "file", accept: "application/pdf,.pdf", hidden: true, "aria-label": "Offer letter", on: { change: () => addLetter(pick.files[0]) } });
+  const zone = h("div", { class: "drop", on: {
+    dragover: () => zone.classList.add("over"), dragleave: (event) => { if (!zone.contains(event.relatedTarget)) zone.classList.remove("over"); },
+    drop: (event) => { zone.classList.remove("over"); addLetter(event.dataTransfer.files[0]); } } },
+    h("span", null, "Drop an offer letter here (PDF), or"), button("choose a file", () => pick.click(), "", { "data-k": "offer-pick", style: "color:var(--ink)" }), pick);
+  return section("Offers you hold", [S.offers.map(offerRow), zone,
+    h("p", { class: "hint" }, "Optional. Your agent weighs other jobs against it. It changes no score, and its amounts stay out of your drafts and hidden here until you ask.")]);
+}
 function tabProfile() {
   const p = S.profile || {}, check = S.profile_check;
   const some = (title, body) => body && (!Array.isArray(body) || body.length) ? section(title, body) : null;
@@ -804,6 +869,7 @@ function tabProfile() {
     links.length ? h("div", { class: "acts small", style: "margin-top:14px" }, links.map(([name, url]) => h("a", { href: url }, name))) : null,
     h("div", { class: "meter", role: "img", "aria-label": "Profile " + check.complete + " percent complete" }, h("i", { style: "width:" + Math.max(0, Math.min(100, Number(check.complete) || 0)) + "%" })),
     h("p", { class: "lede mono" }, check.complete + "% complete · changed by the build-profile skill, from your documents and your own words"),
+    LIVE ? offersSection() : null,
     check.missing.length + check.thin.length ? section("Still open", h("ul", { class: "findings" }, check.missing.concat(check.thin).map(finding))) : null,
     some("What you are looking for", [prefs.summary ? h("p", { class: "desc" }, prefs.summary) : null,
       facts([["Must have", prefs.must_haves], ["Dealbreakers", prefs.dealbreakers], ["Company stage", prefs.company_stage], ["Roles", targets.roles], ["Level", targets.levels],
@@ -883,6 +949,8 @@ window.addEventListener("keydown", (event) => {
     document.getElementById("search").focus();
   } else if (event.key === "Escape" && view.kind !== "tab") location.hash = view.tab;
 });
+/* A file dropped beside the box must not replace the page with the file. */
+for (const name of ["dragover", "drop"]) window.addEventListener(name, (event) => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); });
 window.addEventListener("beforeunload", (event) => { if (view.edits.size) event.preventDefault(); });
 window.addEventListener("focus", () => {
   if (LIVE && !typing() && Date.now() - lastRefresh > 15000) refresh(true);

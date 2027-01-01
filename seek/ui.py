@@ -4,7 +4,9 @@
 (through seek/track.py), saves an edited draft, and, once the operator has linked their Gmail
 account, sends one draft per press of Send (through seek/sending.py, which holds the rules a
 message must pass). `seek ui --export FILE` writes the same page as a read-only snapshot. The
-profile is shown, not edited.
+profile is shown, not edited. An offer letter dropped on the page is kept in data/offers/ for the
+operator's agent to read (seek/offers.py); the page never reads it and is not told an offer's amounts
+until the operator asks to see them.
 
 The page holds personal data, so the server:
   - listens on the loopback address only,
@@ -32,7 +34,7 @@ from contextlib import closing
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import config, db, gmail, install, live, outreach as outreach_mod, profile as profile_mod, profile_doc
-from . import picks, report, sending, track
+from . import offers, picks, report, sending, track
 from .util import age_label, days_since, now_iso, today
 
 DEFAULT_PORT = 8765
@@ -168,6 +170,7 @@ def state(conn: sqlite3.Connection, profile: Optional[Dict[str, Any]] = None, ra
         "pipeline": pipeline,
         "outreach": outreach,
         "mail": sending.status(conn),
+        "offers": [] if full else offers.for_page(conn),      # a snapshot may be passed on, so it has none
         "profile": {key: raw_profile[key] for key in _PROFILE_FIELDS if raw_profile.get(key)},
         "profile_check": profile_doc.check(raw_profile),
     }
@@ -176,7 +179,8 @@ def state(conn: sqlite3.Connection, profile: Optional[Dict[str, Any]] = None, ra
 def mark(conn: sqlite3.Connection) -> str:
     """Changes when there is something new to show. Cheap, so an open page can ask every few seconds."""
     jobs = conn.execute("SELECT COUNT(*), SUM(score), MAX(status_at) FROM jobs").fetchone()
-    rest = conn.execute("SELECT (SELECT COUNT(*) FROM outreach), (SELECT MAX(id) FROM picks)").fetchone()
+    rest = conn.execute("SELECT (SELECT COUNT(*) FROM outreach), (SELECT MAX(id) FROM picks), "
+                        "(SELECT COUNT(*) || MAX(updated_at) FROM offers)").fetchone()
     try:
         written = config.profile_path().stat().st_mtime_ns
     except OSError:
@@ -234,6 +238,9 @@ def apply(conn: sqlite3.Connection, action: Any, redirect_uri: str = "", sender_
     if kind == "gmail_unlink":
         gmail.unlink()
         return {"message": "Gmail is disconnected."}
+    if kind == "offer_remove":
+        offers.remove(conn, _id(action.get("offer"), "offer"))
+        return {"message": "The offer is gone, with seek's copy of its letter."}
     return {"message": _apply_to_job(conn, kind, action, sender_name)}
 
 
@@ -383,14 +390,14 @@ class _Handler(BaseHTTPRequestHandler):
             elif path == "/api/state":
                 with closing(db.connect(self.db_path)) as conn:
                     self._json(200, {"ok": True, "state": state(conn)})
-            elif path in ("/api/job", "/api/company"):
+            elif path in ("/api/job", "/api/company", "/api/offer"):
                 number = (query.get("id") or [""])[0]
                 if not (number.isascii() and number.isdigit() and len(number) < 16):
                     self._json(400, {"ok": False, "error": "id must be a whole number"})
                     return
                 with closing(db.connect(self.db_path)) as conn:
                     try:
-                        found = detail(conn, **{"job_id" if path == "/api/job" else "company_id": int(number)})
+                        found = {"offer": offers.get(conn, int(number))} if path == "/api/offer" else detail(conn, **{"job_id" if path == "/api/job" else "company_id": int(number)})
                     except ValueError as err:
                         self._json(404, {"ok": False, "error": str(err)})
                         return
@@ -403,7 +410,8 @@ class _Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:  # noqa: N802
         if not self._local():
             return
-        if self.path != "/api/action":
+        letter = self.path == "/api/offers"         # the body is the PDF itself, not JSON
+        if self.path != "/api/action" and not letter:
             self._json(404, {"ok": False, "error": "not found"})
             return
         origin = self.headers.get("Origin")
@@ -417,12 +425,17 @@ class _Handler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             length = -1
-        if not 0 < length <= MAX_BODY:
+        if not 0 < length <= (offers.MAX_LETTER if letter else MAX_BODY):
             self._json(400, {"ok": False, "error": "request is empty or too large"})
             return
         try:
-            action = json.loads(self.rfile.read(length).decode("utf-8"))
+            sent = self.rfile.read(length)
             with closing(db.connect(self.db_path)) as conn:
+                if letter:
+                    offers.add_letter(conn, urllib.parse.unquote(self.headers.get("X-File-Name") or ""), sent)
+                    self._json(200, {"ok": True, "message": "Letter kept. Now ask your agent to read it.", "state": state(conn)})
+                    return
+                action = json.loads(sent.decode("utf-8"))
                 result = apply(conn, action, redirect_uri=f"http://{self.allowed_hosts[0]}",
                                sender_name=str(profile_doc.read_raw().get("name") or ""))
                 self._json(200, dict(result, ok=True, state=state(conn)))

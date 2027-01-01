@@ -33,7 +33,7 @@ designer, a marketer or a teacher changing careers. It needs no keys and touches
 
 There is no account and no sign-up: your profile and database are files on your computer, and your agent
 sees what it reads from them. The installer needs git and Python 3.9+ on macOS or Linux (WSL on Windows).
-It puts seek in `~/.seek`, links the command at `~/.local/bin/seek`, and adds seven skills named
+It puts seek in `~/.seek`, links the command at `~/.local/bin/seek`, and adds eight skills named
 `seek-...` to each agent it finds. Run it again to update; your profile and data are kept.
 
 | | |
@@ -131,7 +131,7 @@ done it shows the setup steps instead; while a scan or your agent is at work it 
 - **Outreach**: everyone you have a draft for or have written to. Read and edit a draft, then
   send it from the page with your Gmail (below), or copy it into your own mail and press
   "I sent it". Later record a reply, no reply or a bounce.
-- **Profile**: what seek knows about you and what it is still missing.
+- **Profile**: what seek knows about you and what it is still missing, and any offers you hold.
 
 Open a role for its people (and how sure each address is), why it fits, its text and your notes.
 Open a company for each part of its score with the evidence and a link to where it came from.
@@ -143,6 +143,15 @@ The page never edits the profile, and sends mail only as described below. It is 
 forward the port: `ssh -L 8765:127.0.0.1:8765 you@server`, run `seek ui --no-open` there, and
 open `http://127.0.0.1:8765/` here. `seek ui --export page.html` writes a read-only snapshot;
 it contains your profile and contacts, so treat it like `profile.json`.
+
+### Offers you already hold
+
+Optional. Drop an offer letter (PDF) on the Profile tab, or tell your agent the terms. The page keeps the
+file in `data/offers/`; say "read my offer letter" and your agent records what it says after showing you.
+From then on it can answer "is this worth giving up my offer for?" and the page counts down to the day you
+have to decide. An offer changes no score. Its amounts stay hidden on the page until you click, are left
+out of snapshots, and a draft that repeats one is refused. Your agent does read them, like the rest of
+your profile.
 
 ### Sending from the page
 
@@ -214,6 +223,7 @@ hosts block; `seek doctor` reports which you have. Without it, pattern addresses
 | | |
 |---|---|
 | `seek demo [maya\|andre\|nina\|sam] [--step]` | Watch it work with invented people and companies |
+| `seek offer` | Offers you already hold: add a letter, record the terms, see the day to decide by |
 | `seek setup` | Watch the starter sources, then show what is left to set up |
 | `seek scan [--sources yc,hn,simplify,vc,boards]` | Read sources, score, store matches |
 | `seek jobs [--status new] [--since DAYS] [--company X] [--roles N] [--flat]` | List postings by company, roles under each |
@@ -262,6 +272,7 @@ procedures. Installed copies have `seek-` in front of the name and carry the rul
 - `live-rankings`: the agent's own picks, beside the score.
 - `reach`: one posting to people, addresses and rewritten drafts.
 - `track`: record sends, replies and status; report where things stand.
+- `offers`: read an offer letter and weigh other jobs against it.
 
 ## Rules built in
 
@@ -284,6 +295,7 @@ seek/quality.py  how good a company is; seek/facts.py holds the sourced facts it
 seek/install.py  adding the skills to coding agents; first-time setup
 seek/live.py     the page in the background, and a scan's progress
 seek/fields.py   what kind of work is wanted, and what that changes
+seek/offers.py   offers already held, kept out of scores and drafts
 seek/demo.py     the demo; its invented people and companies are in seek/demo.json
 seek/cli.py      the commands
 ```

@@ -36,6 +36,9 @@ Aim for a little better each day, not a perfect list. Keep a run to about 20 min
    - Include one or two that the score ranks low and you believe in. If all your picks are the score's
      top ten you have added nothing.
    - Leave out a high score you do not believe, and say so in the report.
+   - If `bin/seek offer` lists an open offer, ask whether each pick could be worth giving it up for. That may
+     sharpen a `doubt` ("would have to beat the offer in hand on what you learn"). It never rules a startup out
+     for paying less, and no amount goes in a pick.
    - Fewer is better than padding. Keep a pick from yesterday unless something changed; do not shuffle
      for show.
    - `why` says what you see, in a sentence. Mark a hunch as one ("my hunch: ..."). `doubt` is the
