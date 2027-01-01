@@ -10,7 +10,7 @@ from typing import Any, Dict, List, Optional
 
 from . import __version__, company as company_mod
 from . import config, db, facts as facts_mod, gmail, http, outreach, pipeline, profile as profile_mod, profile_doc
-from . import install as install_mod, live, picks, quality, report, track, ui
+from . import demo, install as install_mod, live, picks, quality, report, track, ui
 from .emails import dns, smtp, waterfall
 from .people import PERSON_ROLE_HELP, classify_title, finder, rank_for_job
 from .sources import ats, vc
@@ -766,6 +766,20 @@ def cmd_open(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_demo(args: argparse.Namespace) -> int:
+    if args.stop:
+        print(f"Stopped {demo.stop()} demo page(s).")
+        return 0
+    known = demo.people()
+    if args.who not in known:
+        print("See seek at work with an invented person and invented companies. Nothing real is read, stored or sent.\n")
+        print("\n".join(f"  seek demo {key:<7} {line}" for key, line in known.items()))
+        print("\n--step waits for Enter before each scene. Stop the page with: seek demo --stop")
+        return 0 if args.who is None else 2
+    demo.play(args.who, step=args.step)
+    return 0
+
+
 # --- parser ------------------------------------------------------------------
 
 def build_parser() -> argparse.ArgumentParser:
@@ -794,6 +808,10 @@ def build_parser() -> argparse.ArgumentParser:
     cmd.add_argument("--no-start", action="store_true", help="do not open the page or offer to start an agent")
     cmd = add("open", cmd_open, "open your page in the browser; the same as `seek` on its own")
     cmd.add_argument("--stop", action="store_true", help="stop the page's server, which otherwise keeps running")
+    cmd = add("demo", cmd_demo, "watch seek work for an invented person: setup, matches, a first draft")
+    cmd.add_argument("who", nargs="?", help="which person; leave out to list them")
+    cmd.add_argument("--step", action="store_true", help="wait for Enter before each scene")
+    cmd.add_argument("--stop", action="store_true", help="stop the demo's page")
     add("setup", cmd_setup, "watch the starter sources, then show what is left to set up")
     cmd = add("profile", cmd_profile, "show the profile, check what it is missing, or change it")
     cmd.add_argument("action", nargs="?", default="show",

@@ -151,6 +151,7 @@ def state(conn: sqlite3.Connection, profile: Optional[Dict[str, Any]] = None, ra
         "today": today(),
         "last_scan": db.kv_get(conn, "last_scan"),
         "scan": live.scanning(),
+        "sample": bool(db.kv_get(conn, "demo")),      # `seek demo`: the page says its data is invented
         "mark": mark(conn),
         # Until a first scan has finished the page shows the way there instead of an empty dashboard.
         "setup": None if db.kv_get(conn, "last_scan") else {
