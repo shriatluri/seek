@@ -155,3 +155,12 @@ def every(conn: sqlite3.Connection) -> List[Dict[str, Any]]:
     """All of them, the next one to decide on first."""
     return [_view(row) for row in db.rows(
         conn, "SELECT * FROM offers ORDER BY status != 'open', deadline IS NULL, deadline, id")]
+
+
+def remove(conn: sqlite3.Connection, offer_id: int) -> None:
+    """Forget an offer and delete seek's copy of its letter. The file it was copied from is not touched."""
+    path = get(conn, offer_id)["letter_path"]
+    conn.execute("DELETE FROM offers WHERE id = ?", (offer_id,))
+    conn.commit()
+    if path and os.path.isfile(path):
+        os.unlink(path)
