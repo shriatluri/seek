@@ -57,6 +57,7 @@ Everything you need is on this page: do not read seek's code or other files to w
    - `us_only`: false only if they want jobs abroad. `interests` are words from a company's description.
    - `exclude`: what they ruled out. For `new_grad` or `intern`, also put the titles above their level in
      `title` (`senior`, `staff`, `principal`, `lead`, `manager`, `director`, `head`, `vp`) and tell them so.
+     Under about six years of experience, offer to leave out `staff`, `principal`, `head` and `director`.
    - `kind`: `internship`, `full_time`, `part_time`, `founder`, `research`, `contract`, `other`.
 
 3. **Scan at once.** Do not wait for more answers. Start `seek scan --quiet --json` in the background and say
