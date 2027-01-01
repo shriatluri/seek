@@ -792,18 +792,38 @@ function entry(side, head, summary, points, tags) {
     (points || []).length ? h("ul", null, points.map((item) => h("li", null, typeof item === "string" ? item : item.text))) : null,
     (tags || []).length ? h("p", { class: "mono tags" }, tags.join(", ")) : null));
 }
+function money(value, currency) {
+  return value == null ? null : Number(value).toLocaleString(undefined, { style: "currency", currency: currency || "USD", maximumFractionDigits: 0 });
+}
+const shown = new Map();  /* offer id -> its amounts, once the operator asked to see them */
+async function showAmounts(offer) {
+  if (shown.delete(offer.id)) { render(); return; }
+  try {
+    const data = await (await fetch("/api/offer?id=" + offer.id)).json();
+    if (!data.ok) throw new Error(data.error);
+    shown.set(offer.id, data.offer);
+    render();
+  } catch (err) { toast("Could not read that offer. Reload the page.", true); }
+}
 const offerName = (o) => join([o.company, o.role], ", ") || o.letter_name || "An offer";
 function decideBy(o) {
   if (o.days_left == null) return null;
   return h("span", { class: o.days_left <= 7 ? "late" : "" }, o.days_left < 0 ? "deadline passed " + day(o.deadline) : "decide by " + day(o.deadline) + (o.days_left ? ", " + many(o.days_left, "day") + " left" : ", today"));
 }
 function offerRow(o) {
+  const full = shown.get(o.id), now = full && full.updated_at === o.updated_at ? full : null;
+  if (!now) shown.delete(o.id);      /* it changed since, so it is hidden again */
+  const cash = (key) => now && money(now[key], now.currency);
   const about = [o.level, o.location, o.start_date ? "starts " + (o.start_date.length === 7 ? month(o.start_date) : day(o.start_date)) : null, o.status === "open" ? null : o.status].filter(Boolean).join(" · "), by = decideBy(o);
   return h("div", { class: "row" }, h("div", { class: "head" },
     h("div", { class: "main" }, h("div", { class: "name" }, offerName(o)),
       h("div", { class: "about" }, o.read_at ? [about, about && by ? " · " : null, by] : "Not read yet. Say this to your agent:"),
       o.read_at ? null : sayBox("Read my offer letter")),
-    h("div", { class: "acts" }, button("Remove", () => act({ kind: "offer_remove", offer: o.id }, { sure: "Remove this offer and seek's copy of its letter?" }), "", { "data-k": "offer-rm-" + o.id }))));
+    h("div", { class: "acts" }, o.terms ? button(now ? "Hide amounts" : "Show amounts", () => showAmounts(o), "", { "data-k": "offer-show-" + o.id, "aria-expanded": now ? "true" : "false" }) : null,
+      button("Remove", () => act({ kind: "offer_remove", offer: o.id }, { sure: "Remove this offer and seek's copy of its letter?" }), "", { "data-k": "offer-rm-" + o.id }))),
+    now ? facts([["Base", cash("base")], ["Bonus", cash("bonus")], ["Sign-on", cash("sign_on")],
+      ["Equity", join([cash("equity_value"), now.equity, now.equity_years ? "over " + many(now.equity_years, "year") : null])], ["Vesting", now.vesting],
+      ["First year, about", now.first_year && cash("first_year")], ["Notes", now.notes]]) : null);
 }
 function offersSection() {
   return section("Offers you hold", [S.offers.map(offerRow),
