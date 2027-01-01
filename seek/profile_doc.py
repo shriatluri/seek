@@ -259,7 +259,7 @@ def check(profile: Dict[str, Any]) -> Dict[str, Any]:
     if not targets.get("roles"):
         found.append(_finding("targets", "missing", "no target roles", "Which job titles should I look for?"))
     if not targets.get("levels"):
-        found.append(_finding("targets", "missing", "no level", "New-grad roles, internships, or both?"))
+        found.append(_finding("targets", "missing", "no level", "Internships, new-grad roles, or roles for people with experience? If experience, how many years do you have?"))
     if not targets.get("locations"):
         found.append(_finding("targets", "missing", "no locations", "Which cities, and is remote acceptable?"))
     if not targets.get("interests"):
