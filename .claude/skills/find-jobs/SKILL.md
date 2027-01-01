@@ -64,8 +64,8 @@ Scanning is free: no keys, no credits.
   page is not a board it can read, watch the firm's companies one by one with `boards add`.
 - A role they found elsewhere: `seek add <posting-url>`, or
   `seek add --company "<name>" --title "<role>" --url <link>` when the page cannot be read.
-- Results are off (wrong level, wrong city, noisy titles): edit `profile.json`, then
-  `seek rescore`. Tell the operator what you changed and why.
+- Results are off (wrong level, wrong city, noisy titles): ask, then change the target with
+  `seek profile set <field.path> <value>`, which re-scores. Say what you changed and why.
 
 ## Do not
 
