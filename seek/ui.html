@@ -792,6 +792,23 @@ function entry(side, head, summary, points, tags) {
     (points || []).length ? h("ul", null, points.map((item) => h("li", null, typeof item === "string" ? item : item.text))) : null,
     (tags || []).length ? h("p", { class: "mono tags" }, tags.join(", ")) : null));
 }
+const offerName = (o) => join([o.company, o.role], ", ") || o.letter_name || "An offer";
+function decideBy(o) {
+  if (o.days_left == null) return null;
+  return h("span", { class: o.days_left <= 7 ? "late" : "" }, o.days_left < 0 ? "deadline passed " + day(o.deadline) : "decide by " + day(o.deadline) + (o.days_left ? ", " + many(o.days_left, "day") + " left" : ", today"));
+}
+function offerRow(o) {
+  const about = [o.level, o.location, o.start_date ? "starts " + (o.start_date.length === 7 ? month(o.start_date) : day(o.start_date)) : null, o.status === "open" ? null : o.status].filter(Boolean).join(" · "), by = decideBy(o);
+  return h("div", { class: "row" }, h("div", { class: "head" },
+    h("div", { class: "main" }, h("div", { class: "name" }, offerName(o)),
+      h("div", { class: "about" }, o.read_at ? [about, about && by ? " · " : null, by] : "Not read yet. Say this to your agent:"),
+      o.read_at ? null : sayBox("Read my offer letter")),
+    h("div", { class: "acts" }, button("Remove", () => act({ kind: "offer_remove", offer: o.id }, { sure: "Remove this offer and seek's copy of its letter?" }), "", { "data-k": "offer-rm-" + o.id }))));
+}
+function offersSection() {
+  return section("Offers you hold", [S.offers.map(offerRow),
+    h("p", { class: "hint" }, "Optional. Your agent weighs other jobs against it. It changes no score, and its amounts stay out of your drafts and hidden here until you ask.")]);
+}
 function tabProfile() {
   const p = S.profile || {}, check = S.profile_check;
   const some = (title, body) => body && (!Array.isArray(body) || body.length) ? section(title, body) : null;
@@ -804,6 +821,7 @@ function tabProfile() {
     links.length ? h("div", { class: "acts small", style: "margin-top:14px" }, links.map(([name, url]) => h("a", { href: url }, name))) : null,
     h("div", { class: "meter", role: "img", "aria-label": "Profile " + check.complete + " percent complete" }, h("i", { style: "width:" + Math.max(0, Math.min(100, Number(check.complete) || 0)) + "%" })),
     h("p", { class: "lede mono" }, check.complete + "% complete · changed by the build-profile skill, from your documents and your own words"),
+    LIVE ? offersSection() : null,
     check.missing.length + check.thin.length ? section("Still open", h("ul", { class: "findings" }, check.missing.concat(check.thin).map(finding))) : null,
     some("What you are looking for", [prefs.summary ? h("p", { class: "desc" }, prefs.summary) : null,
       facts([["Must have", prefs.must_haves], ["Dealbreakers", prefs.dealbreakers], ["Company stage", prefs.company_stage], ["Roles", targets.roles], ["Level", targets.levels],
