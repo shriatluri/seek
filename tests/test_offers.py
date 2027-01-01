@@ -1,0 +1,66 @@
+"""Offers in hand: kept whole, kept private, and every part of them optional."""
+import contextlib
+import http.client
+import io
+import json
+import os
+import stat
+import tempfile
+import threading
+import unittest
+from datetime import date, timedelta
+from pathlib import Path
+from unittest import mock
+
+from tests import support
+from seek import cli, db, offers, ui
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        env = mock.patch.dict(os.environ, {"SEEK_DATA": folder.name, "SEEK_PROFILE": folder.name + "/profile.json"})
+        env.start()
+        self.addCleanup(env.stop)
+        self.folder = Path(folder.name)
+        self.conn = db.connect()
+        self.addCleanup(self.conn.close)
+
+    def letters(self):
+        return list((self.folder / "offers").glob("*"))
+
+
+class Keeping(Case):
+    def test_every_field_is_optional(self):
+        for fields in ({"company": "Acme"}, {"base": 150000}, {"notes": "by phone"}):
+            offer = offers.get(self.conn, offers.save(self.conn, None, fields))
+            self.assertEqual({key: offer[key] for key in fields}, fields)
+            self.assertEqual(offer["status"], "open")
+
+    def test_amounts_and_dates_are_understood_or_refused(self):
+        made = offers.save(self.conn, None, {"base": "$185,000", "bonus": "20k", "equity_value": "1.2M", "start_date": "2027-06"})
+        offer = offers.get(self.conn, made)
+        self.assertEqual((offer["base"], offer["bonus"], offer["equity_value"], offer["start_date"]), (185000, 20000, 1200000, "2027-06"))
+        for bad in ({"base": "a lot"}, {"base": -1}, {"base": True}, {"base": float("nan")}, {"deadline": "2027-02-30"},
+                    {"deadline": "2027-06"}, {"status": "maybe"}, {"status": ""}, {"salary": 1}, {"company": 5}, {"currency": "dollars"},
+                    {"equity_years": 0}, {}):
+            with self.assertRaises(ValueError, msg=str(bad)):
+                offers.save(self.conn, made, dict(bad, **({"role": "changed"} if bad else {})))
+        self.assertEqual(offers.get(self.conn, made), offer)       # all or nothing
+
+    def test_an_empty_value_clears_a_field(self):
+        made = offers.save(self.conn, None, {"base": 1000, "company": "Acme"})
+        offers.save(self.conn, made, {"base": ""})
+        self.assertIsNone(offers.get(self.conn, made)["base"])
+
+    def test_the_next_to_decide_on_comes_first(self):
+        near, far = (date.today() + timedelta(days=n) for n in (3, 30))
+        ids = [offers.save(self.conn, None, fields) for fields in (
+            {"company": "gone", "status": "declined", "deadline": str(near)}, {"company": "whenever"}, {"deadline": str(far)}, {"deadline": str(near)})]
+        found = offers.every(self.conn)
+        self.assertEqual([o["id"] for o in found], [ids[3], ids[2], ids[1], ids[0]])
+        self.assertEqual([o["days_left"] for o in found], [3, 30, None, None])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,126 @@
+"""Offers the operator already holds: the terms, the day to decide by, and the letter itself.
+
+An offer is what every other job is weighed against, so the agent may read all of it. It is also
+private, so three things are kept true here and by the callers: an offer changes no score, its
+amounts reach the page only when the operator asks to see them.
+
+Every field is optional. seek cannot read a PDF: `add_letter` keeps a copy of it, and the operator's
+agent reads that copy and records what it says with `save`.
+"""
+from __future__ import annotations
+
+import math
+import os
+import re
+import secrets
+import sqlite3
+from datetime import date, datetime
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from . import config, db
+from .util import now_iso
+
+STATUSES = ("open", "accepted", "declined", "expired")
+MONEY = ("base", "bonus", "sign_on", "equity_value")
+TEXT = ("company", "role", "level", "location", "equity", "vesting", "notes")
+FIELDS = ("company", "role", "level", "location", "start_date", "deadline", "base", "bonus", "sign_on", "equity",
+          "equity_value", "equity_years", "vesting", "currency", "status", "notes")
+MAX_TEXT = 2000
+
+
+def folder() -> Path:
+    path = config.data_dir() / "offers"
+    path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return path
+
+
+def _money(value: Any) -> float:
+    """185000, "$185,000" and "185k" are the same amount."""
+    if isinstance(value, str):
+        found = re.fullmatch(r"[^\d\w.-]*([\d,]+(?:\.\d+)?)\s*([km]?)", value.strip().lower())
+        if not found:
+            raise ValueError(f"'{value}' is not an amount")
+        value = float(found.group(1).replace(",", "") or "nan") * {"": 1, "k": 1e3, "m": 1e6}[found.group(2)]
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not 0 <= value < 1e10:
+        raise ValueError(f"'{value}' is not an amount")
+    return float(value)
+
+
+def _clean(field: str, value: Any) -> Any:
+    if field in MONEY:
+        return _money(value)
+    if field == "equity_years":
+        years = _money(value)
+        if not 0 < years <= 20:
+            raise ValueError("equity_years is the number of years the grant vests over, such as 4")
+        return years
+    if not isinstance(value, str):
+        raise ValueError(f"{field} must be text")
+    value = value.strip()
+    if field in TEXT:
+        if len(value) > MAX_TEXT:
+            raise ValueError(f"{field} is longer than {MAX_TEXT} characters")
+        return value if field == "notes" else " ".join(value.split())
+    if field == "status":
+        if value not in STATUSES:
+            raise ValueError(f"'{value}' is not a status. Use one of: {', '.join(STATUSES)}")
+    elif field == "currency":
+        value = value.upper()
+        if not re.fullmatch("[A-Z]{3}", value):
+            raise ValueError("currency is three letters, such as USD")
+    else:       # a date; a start may be known only to the month
+        shape = "%Y-%m" if field == "start_date" and len(value) == 7 else "%Y-%m-%d"
+        try:
+            value = datetime.strptime(value, shape).strftime(shape)
+        except ValueError:
+            raise ValueError(f"{field} must be a date like 2027-01-31, not '{value}'")
+    return value
+
+
+def save(conn: sqlite3.Connection, offer_id: Optional[int], fields: Dict[str, Any]) -> int:
+    """Record terms, for a new offer when there is no id. An empty value clears a field. All or nothing."""
+    unknown = sorted(set(fields) - set(FIELDS))
+    if unknown:
+        raise ValueError(f"an offer has no {', '.join(unknown)}. Fields: {', '.join(FIELDS)}")
+    if not fields:
+        raise ValueError("nothing to save")
+    values = {key: None if value is None or value == "" else _clean(key, value) for key, value in fields.items()}
+    if "status" in values and values["status"] is None:
+        raise ValueError(f"status is one of: {', '.join(STATUSES)}")
+    if offer_id is not None:
+        get(conn, offer_id)
+    stamp = now_iso()
+    if offer_id is None:
+        offer_id = int(conn.execute("INSERT INTO offers (status, created_at, updated_at) VALUES ('open', ?, ?)",
+                                    (stamp, stamp)).lastrowid)
+    values.update(updated_at=stamp, read_at=stamp)
+    conn.execute(f"UPDATE offers SET {', '.join(key + ' = ?' for key in values)} WHERE id = ?", [*values.values(), offer_id])
+    conn.commit()
+    return offer_id
+
+
+def _view(row: Dict[str, Any]) -> Dict[str, Any]:
+    offer = dict(row)
+    for key in (*MONEY, "equity_years"):
+        if offer[key] is not None and offer[key] == int(offer[key]):
+            offer[key] = int(offer[key])
+    letter = offer.pop("letter")
+    offer["letter_path"] = str(folder() / letter) if letter else None
+    offer["days_left"] = None
+    if offer["deadline"] and offer["status"] == "open":
+        offer["days_left"] = (date.fromisoformat(offer["deadline"]) - date.today()).days
+    return offer
+
+
+def get(conn: sqlite3.Connection, offer_id: int) -> Dict[str, Any]:
+    row = db.one(conn, "SELECT * FROM offers WHERE id = ?", (offer_id,))
+    if row is None:
+        raise ValueError(f"there is no offer #{offer_id}")
+    return _view(row)
+
+
+def every(conn: sqlite3.Connection) -> List[Dict[str, Any]]:
+    """All of them, the next one to decide on first."""
+    return [_view(row) for row in db.rows(
+        conn, "SELECT * FROM offers ORDER BY status != 'open', deadline IS NULL, deadline, id")]
