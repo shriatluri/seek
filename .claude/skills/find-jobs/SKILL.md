@@ -29,17 +29,17 @@ Scanning is free: no keys, no credits.
 3. **Read the shortlist.** `seek jobs --status new --since 1 --json` for today's, or
    `seek jobs --status new --limit 40 --json` for everything unreviewed. The list is by
    company, best company first: each entry has the company's `score` (its best role), `why`
-   (who backs it, with each investor's tier, its stage and how hard it is hiring) and its
-   `roles`, each with a score, the reasons behind it, and how many contacts are already known.
+   (who backs it, with each investor's tier, its stage and how hard it is hiring), its
+   `assessment` (six parts, the evidence, and how much is known) and its `roles`, each with a score, the reasons behind it, and how many contacts are already known.
    A company shows its best three roles; `more_roles` counts the rest, and
    `seek jobs --company "<name>"` lists them all. `--flat` gives one row per posting.
 
-   Most of a score is the company: an S or A tier investor is worth more than a matching
-   title. Many postings found through a venture firm's board have no description yet, so
+   Most of a score is the company. When `coverage` is under about 35%, say that little is known
+   about it instead of calling it strong; the `rate-companies` skill fills such gaps. Many postings found through a venture firm's board have no description yet, so
    their level is unknown until you open them.
 
-4. **Judge the top of the list yourself.** The score is keyword matching; you are the
-   backstop. For each candidate worth a closer look, `seek show <id>` prints the description.
+4. **Judge the top of the list yourself.** The role part of the score is keyword matching; you are
+   the backstop. For each candidate worth a closer look, `seek show <id>` prints the description.
    Check three things the scorer cannot:
    - **Level.** A neutral title can hide "5+ years required". The operator's level is in
      `profile.json` (`targets.levels`, `graduation`). A level mismatch is a miss, not a near miss.

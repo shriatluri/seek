@@ -14,6 +14,7 @@ Use the skills in `.claude/skills/`:
 - `build-profile`: fill or update `profile.json` from a resume, a LinkedIn export and a conversation.
 - `find-jobs`: scan sources, triage the shortlist, write the digest.
 - `reach`: one posting in; recruiter, hiring manager or founder, address and draft out.
+- `rate-companies`: look up companies little is known about and store sourced facts, so the ranking improves.
 - `track`: record what was sent, replies, bounces and application status.
 
 Add `--json` to any command for structured output. List commands omit descriptions on
@@ -47,7 +48,10 @@ purpose; `seek show <id> --json` and `seek context <id>` carry the full text.
 - Layout: `seek/sources/` (job sources), `seek/people/` (who to contact), `seek/emails/`
   (address finding and checking), `seek/pipeline.py` (the two workflows), `seek/cli.py`.
   `seek/profile.py` scores postings against the profile, and `seek/investors.py` rates who
-  backs the company from `seek/investor_tiers.json`; `seek/profile_doc.py` documents the
+  backs the company from `seek/investor_tiers.json`. `seek/quality.py` turns the facts in
+  `seek/facts.py` into a company's score (pure: no network, no clock but `now`); an unknown part is
+  never a zero, every fact carries a source, and no code path accepts a typed score. Keep that.
+  `seek/profile_doc.py` documents the
   profile's shape, checks it for gaps and is the only code that writes it.
   `seek/track.py` holds the two writes that record progress (a posting's status, what happened
   to a message); the CLI and the page both call it.
