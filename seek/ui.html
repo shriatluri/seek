@@ -706,6 +706,8 @@ function tabToday() {
     h("div", { class: "stats" }, stat("To review", S.matches_total, "matches"), stat("Shortlisted", inPipeline("shortlisted"), "pipeline"),
       stat("Reached out", inPipeline("reached"), "pipeline"), stat("Applied", inPipeline("applied"), "pipeline"),
       stat("Interviewing", inPipeline("interviewing"), "pipeline"), stat("Offers", inPipeline("offer"), "pipeline"))];
+  const offers = S.offers.filter((o) => o.days_left != null);
+  if (offers.length) out.push(section("Offers to decide on", offers.map((o) => h("div", { class: "row" }, h("a", { to: "profile", class: "name" }, offerName(o)), h("div", { class: "about" }, decideBy(o))))));
   if (due.length) out.push(section("Follow up", due.map(outreachRow)));
   const picks = (S.picks && S.picks.picks) || [], picked = new Set(picks.map((p) => p.company_id));
   if (picks.length) out.push(section("The agent's picks", picks.map(pickRow), h("span", { class: "mono" }, "its judgment, " + day(S.picks.made_at))));
