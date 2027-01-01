@@ -35,11 +35,12 @@ Everything you need is on this page: do not read seek's code or other files to w
    seek profile merge - <<'END'
    {
      "name": "...", "location": "City, ST", "graduation": "May 2027", "start_date": "2027-06",
-     "headline": "...", "links": {"site": "", "github": "", "linkedin": ""},
+     "work_authorization": "US citizen", "headline": "...", "links": {"site": "", "github": "", "linkedin": ""},
      "education": [{"school": "...", "degree": "...", "field": "...", "end": "2027-05"}],
      "experience": [{"company": "...", "title": "...", "kind": "full_time", "start": "2024-03", "end": "2026-08",
                      "highlights": [{"text": "their words, number kept", "skills": ["..."], "tags": ["..."]}]}],
      "projects": [{"name": "...", "summary": "...", "highlights": [{"text": "...", "tags": ["..."]}]}],
+     "skills": {"languages": ["Python"], "tools": ["Figma"]},
      "targets": {"roles": ["product designer", "founding designer"], "levels": ["experienced"], "years": 4,
                  "locations": ["New York", "NYC", "Brooklyn"], "remote_ok": true, "us_only": true,
                  "interests": ["healthcare"], "skills": ["Figma"]},
@@ -58,6 +59,7 @@ Everything you need is on this page: do not read seek's code or other files to w
    - `exclude`: what they ruled out. For `new_grad` or `intern`, also put the titles above their level in
      `title` (`senior`, `staff`, `principal`, `lead`, `manager`, `director`, `head`, `vp`) and tell them so.
      Under about six years of experience, offer to leave out `staff`, `principal`, `head` and `director`.
+   - `skills` groups: `languages`, `frameworks`, `infrastructure`, `ml`, `tools`; anything else goes in `tools`.
    - `kind`: `internship`, `full_time`, `part_time`, `founder`, `research`, `contract`, `other`.
 
 3. **Scan at once.** Do not wait for more answers. Start `seek scan --quiet --json` in the background and say
