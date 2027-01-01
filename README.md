@@ -281,6 +281,16 @@ procedures. Installed copies have `seek-` in front of the name and carry the rul
 - `track`: record sends, replies and status; report where things stand.
 - `offers`: read an offer letter and weigh other jobs against it.
 
+## What stays private
+
+This repository is only the code, with invented people in its examples. Everything about you is in three places that git
+ignores: `profile.json`, `data/` (the database, offer letters, drafts) and `.env` (keys, if you add any). Updating seek
+leaves them alone. To move or back up your search, copy those three. If you keep a copy in git, make that a separate,
+private repository.
+
+Your agent sees what it reads from those files, under its own provider's terms. If you change seek's code and share it, run
+`python3 scripts/check_private.py` before you push: it looks for your own details in what would be published.
+
 ## Rules built in
 
 - Only you send: one message per press of Send on the page, from your own account. No command
@@ -310,3 +320,5 @@ seek/cli.py      the commands
 ```sh
 python3 -m unittest discover -s tests -t .     # offline; the network is blocked in tests
 ```
+
+To change something, start with [CONTRIBUTING.md](CONTRIBUTING.md). seek is under the [MIT license](LICENSE).
