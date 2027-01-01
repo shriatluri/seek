@@ -13,6 +13,8 @@ There is nothing to install: Python 3.9 or newer and its standard library.
 ## Before you open a pull request
 
 - The tests pass, and a change in behavior has a test.
+- `python3 scripts/smoke.py` passes if you touched a source, `reach` or the page. It tries the whole of seek on live data, in a
+  temporary folder, in about a minute and a half, and sends nothing.
 - `python3 scripts/check_private.py` finds nothing. It looks for your own details in your change and its commits.
 - Examples use invented people and companies, with addresses under `.example`.
 

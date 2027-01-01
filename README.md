@@ -4,6 +4,8 @@ Your coding agent finds you a startup job: openings that fit you, how good each 
 first draft. For engineering, design, marketing, sales, operations and customer success, at any level of experience.
 Nothing goes out unless you press Send on that one message.
 
+[seek-pi.vercel.app](https://seek-pi.vercel.app)
+
 ![The page after a first scan, with sample data](personas/maya-new-grad-engineer/page.webp)
 
 - **Fast.** One command to install, one question to answer, and the first matches seconds later.
@@ -322,6 +324,7 @@ seek/cli.py      the commands
 
 ```sh
 python3 -m unittest discover -s tests -t .     # offline; the network is blocked in tests
+python3 scripts/smoke.py                       # the real thing end to end, in a temporary folder; sends nothing
 ```
 
 To change something, start with [CONTRIBUTING.md](CONTRIBUTING.md). seek is under the [MIT license](LICENSE).

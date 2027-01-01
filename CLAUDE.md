@@ -104,6 +104,10 @@ purpose; `seek show <id> --json` and `seek context <id>` carry the full text.
   that rules out the convenient endpoint.
 - Tests: `python3 -m unittest discover -s tests -t .` They run offline; `tests/support.py`
   replaces the network with a function that fails the test.
+- `scripts/smoke.py` tries the whole of seek on live data in a temporary folder (`--public` tests the published install
+  command). Run it before a release; it must never send or spend.
+- `site/` is the public landing page, static files on Vercel. Its colors are copies of the tokens in `seek/ui.html`; a test
+  compares them. Keep it brief, with invented people only.
 - No third-party dependencies. If a change seems to need one, find another way.
 - Keep to Python 3.9 syntax (the launcher uses whatever `python3` is on the box).
 - After changing scoring, run `bin/seek rescore`.
