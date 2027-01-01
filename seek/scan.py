@@ -40,6 +40,7 @@ class Source:
         self.scan = scan
         self.seen: Set[str] = set()
         self.kept: Dict[str, int] = {}       # uid: score, for what was worth storing
+        self.near: Dict[str, Job] = {}       # fits, but not at a company known to be worth storing yet
         self.new_ids: List[int] = []
         self.extra: Dict[str, Any] = {}      # what this source adds to its result
         self.error: Optional[str] = None
@@ -77,15 +78,25 @@ class Source:
     def _save(self, job: Job) -> bool:
         points, reasons = self.scan.judge(job)
         if points < pipeline.STORE_MIN and job["uid"] not in self.kept:
+            if points > 0:
+                self.near[job["uid"]] = job
             return False
         try:
             saved = pipeline.store_job(self.scan.conn, job, points, reasons)
         except ValueError:
             return False
         self.kept[job["uid"]] = points
+        self.near.pop(job["uid"], None)
         if saved["created"]:
             self.new_ids.append(saved["id"])
         return True
+
+    def second_look(self) -> None:
+        """Judge the near misses again. With every source read at once, a company's own board may be read
+        before the venture boards say who backs it."""
+        self.scan.judge.look_again()
+        for job in list(self.near.values()):
+            self._save(job)
 
     def fetch_text(self, job: Job) -> None:
         if self.texts > 0 and pipeline._can_hydrate(job):
@@ -189,6 +200,8 @@ class Ventures(Source):
             self.scan.say(f"vc: {len(self.extra['failed'])} board(s) failed: " + "; ".join(self.extra["failed"][:3]))
         if not self.boards or not config.get_bool("SEEK_AUTO_WATCH", True):
             return
+        self.second_look()
+        pipeline.rescore(self.scan.conn, self.scan.profile)      # so the boards chosen are those of the best companies
         watched = self.extra["watched"] = pipeline.auto_watch(self.scan.conn, self.scan.profile)
         if watched:
             self.scan.say(f"vc: now watching {len(watched)} more company board(s): " + ", ".join(watched[:8])
@@ -306,8 +319,9 @@ class Scan:
                 results[name] = {"error": f"unknown source '{name}'"}
         # Scoring looks every company up in this directory, so it is read while the first postings are.
         threading.Thread(target=company_mod.yc_lookup, args=("",), daemon=True).start()
+        sources = list(self.active.values())
         try:
-            for source in list(self.active.values()):
+            for source in sources:
                 self.start(source)
                 self.tell(source.name)
             while self.active:
@@ -316,10 +330,14 @@ class Scan:
                 while over:      # one that ends may be what another was waiting for
                     over = next((source for source in self.active.values() if not source.waiting()), None)
                     if over:
-                        self._over(over, results)
+                        self._over(over)
         finally:
             self.stopped.set()
             self.pool.shutdown(wait=False)
+        for source in sources:
+            source.second_look()
+            results[source.name] = source.result()
+        self.conn.commit()
         return results
 
     def _handle(self, source: Source, what: str, value: Any) -> None:
@@ -339,14 +357,14 @@ class Scan:
             source.read_all()
         self.conn.commit()      # at once, so an open page sees it and nothing else waits for the database
 
-    def _over(self, source: Source, results: Dict[str, Dict[str, Any]]) -> None:
+    def _over(self, source: Source) -> None:
         if isinstance(source, CompanyBoards) and source.more():
             self.start(source)
             return
         source.finish()
         self.conn.commit()
         del self.active[source.name]
-        result = results[source.name] = source.result()
+        result = source.result()
         self.tell(source.name, source.done, source.total, over=True)
         self.say(f"{source.name}: failed ({source.error})" if source.error
                  else f"{source.name}: {result['seen']} read, {result['kept']} match, {result['new']} new")

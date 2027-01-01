@@ -163,6 +163,29 @@ class Boards(ScanCase):
         self.assertEqual(results["vc"]["new"], 1)
         self.assertEqual(heard[-1], (("boards", 2, 2), {"over": True}))
 
+    def test_a_posting_read_before_its_backers_were_known_gets_a_second_look(self):
+        """The same company, its own board read first and the venture board that vouches for it last."""
+        first = threading.Event()
+        plain = dict(title="Software Engineer", source="ashby", company="Early", text="Wants 1+ years of experience with Rust.")
+        with mock.patch.object(scan.pipeline, "STORE_MIN", 52):      # between what this posting scores without backers and with them
+            def boards(ats, token, name=None):
+                return [job("ashby:early:1", **plain)]
+
+            def ventures(boards, profile):
+                self.assertTrue(first.wait(5))
+                yield boards[0], [job("ashby:early:2", source="vc", company="Early", investors=["Sequoia Capital", "Accel"], stage="seed")], None
+            self.put(scan.ats, "list_jobs", boards)
+            self.put(scan.vc, "read", ventures)
+
+            def tell(name, done=0, total=0, over=False):
+                if name == "boards" and done:
+                    if not first.is_set():
+                        self.assertEqual(self.stored(), {})
+                    first.set()
+            results = self.run_scan("vc", "boards", tell=tell)
+        self.assertEqual(sorted(self.stored()), ["ashby:early:1", "ashby:early:2"])
+        self.assertEqual(results["boards"]["new"], 1)
+
     def test_a_board_that_fails_is_named_and_not_stamped(self):
         self.put(scan.vc, "read", lambda boards, profile: iter([(boards[0], [], "Accel (a.example): down")]))
 
