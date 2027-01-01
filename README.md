@@ -322,6 +322,7 @@ seek/cli.py      the commands
 
 ```sh
 python3 -m unittest discover -s tests -t .     # offline; the network is blocked in tests
+python3 scripts/smoke.py                       # the real thing end to end, in a temporary folder; sends nothing
 ```
 
 To change something, start with [CONTRIBUTING.md](CONTRIBUTING.md). seek is under the [MIT license](LICENSE).
