@@ -84,6 +84,8 @@ From the record and their answers, write and merge:
 
 Show them these before merging: they are claims made in their name.
 
+If they mention an offer they already hold, keep it with the `offers` skill, not in the profile.
+
 ## 5. Show what changed
 
 After a merge that touches targets, the command reports how many stored postings were

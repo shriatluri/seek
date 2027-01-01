@@ -22,6 +22,8 @@ State lives in `data/seek.db`; change it only through the `seek` CLI.
 Add `--note "..."` to `seek track` for anything worth remembering (who they spoke to,
 what the next step is, the date). Notes are appended with the day's date.
 
+For an offer, also use the `offers` skill to keep its terms and the day to decide by, if they want to.
+
 If you do not know the ids, find them first: `seek jobs --company "<name>" --min-score 0` (every role at that company),
 then `seek show <job-id>` for the person ids. Do not guess an id.
 
