@@ -149,6 +149,16 @@ details.draft summary:hover { color: var(--ink); }
 .meter { height: 2px; background: var(--line-2); margin-top: 18px; } .meter > i { display: block; height: 2px; background: var(--ink); }
 .findings { list-style: none; } .findings li { padding: 12px 0; border-bottom: 1px solid var(--line); }
 
+.steps { list-style: none; margin-top: 44px; border-top: 1px solid var(--line); }
+.step { display: grid; grid-template-columns: 34px minmax(0, 1fr); padding: 26px 0; border-bottom: 1px solid var(--line); }
+.step .n { font-size: 14px; color: var(--faint); font-variant-numeric: tabular-nums; padding-top: 3px; }
+.step .n.done { color: var(--good); }
+.step .name { color: var(--ink); }
+.step.later .name { color: var(--faint); }
+.step .meter { max-width: 420px; }
+.say { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-top: 14px; }
+.say code { font-size: 15px; color: var(--ink); border: 1px solid var(--line-2); border-radius: 6px; padding: 7px 14px; }
+
 #toast { position: fixed; left: 50%; bottom: 28px; transform: translate(-50%, 6px); background: var(--ink); color: var(--bg); padding: 10px 18px; border-radius: 8px;
   font-size: 14px; max-width: min(560px, calc(100vw - 32px)); width: max-content; opacity: 0; visibility: hidden; transition: opacity 0.15s, transform 0.15s; display: flex; gap: 18px; z-index: 9; }
 #toast.show { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
