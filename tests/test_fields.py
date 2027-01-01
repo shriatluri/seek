@@ -46,6 +46,17 @@ class Roles(unittest.TestCase):
             self.assertEqual(score(title, prof)[0], 0, title)
 
 
+class Experience(unittest.TestCase):
+    def test_years_are_held_against_what_the_person_has(self):
+        prof = profile(roles=["product designer"], levels=["experienced"], years=4)
+        fits, why = score("Senior Product Designer", prof, "You have 4+ years of experience in product design")
+        self.assertIn("level: asks 4+ years, you have 4", why)
+        self.assertLess(score("Senior Product Designer", prof, "You have 9+ years of experience in product design")[0], fits - 30)
+
+    def test_a_new_graduate_is_still_kept_from_senior_work(self):
+        self.assertEqual(score("Senior Product Designer", profile(roles=["product designer"], levels=["new_grad"]))[0], 0)
+
+
 class Places(unittest.TestCase):
     def test_a_city_abroad_is_not_remote_work(self):
         prof = profile(roles=["software engineer"], levels=["new_grad"], locations=["Remote"])

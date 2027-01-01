@@ -189,11 +189,19 @@ def score_job(job: Dict[str, Any], profile: Dict[str, Any]) -> Tuple[int, List[s
         if years is None:
             years = min_years_required(description)
         if years is None:
-            score += 4
+            score += 8 if "experienced" in levels else 4
             reasons.append("level: not stated")
         elif years == 0:
             score += 10
             reasons.append("level: no experience required")
+        elif "experienced" in levels:
+            have = targets.get("years")
+            if not isinstance(have, int) or years <= have + 1:
+                score += 12 if isinstance(have, int) and years >= have - 3 else 8
+                reasons.append(f"level: asks {years}+ years" + (f", you have {have}" if isinstance(have, int) else ""))
+            else:
+                score -= 30
+                reasons.append(f"level: asks {years}+ years, you have {have}")
         elif years <= 2:
             # The profile's levels are new grad and intern: no full-time years. Startups hire
             # new grads into roles that ask for one or two; three or more is a different hire.
