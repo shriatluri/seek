@@ -281,6 +281,10 @@ seek/emails/     patterns, DNS, the mail-server check, the provider waterfall
 seek/pipeline.py scan and reach
 seek/picks.py    the agent's picks, kept apart from the scores
 seek/quality.py  how good a company is; seek/facts.py holds the sourced facts it reads
+seek/install.py  adding the skills to coding agents; first-time setup
+seek/live.py     the page in the background, and a scan's progress
+seek/fields.py   what kind of work is wanted, and what that changes
+seek/demo.py     the demo; its invented people and companies are in seek/demo.json
 seek/cli.py      the commands
 ```
 
