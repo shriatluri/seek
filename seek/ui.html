@@ -710,7 +710,7 @@ function tabToday() {
   if (bare.length) out.push(section("Shortlisted, nobody to write to yet", bare.map(pipelineRow)));
   if (drafts.length) out.push(section("Drafts ready to send", drafts.slice(0, 5).map(outreachRow),
     drafts.length > 5 ? h("a", { to: "outreach", class: "small" }, "All " + drafts.length) : null));
-  out.push(section(picks.length ? "Next by score" : "Best new matches", listOf(groupByCompany(S.matches).filter((g) => !picked.has(g.id)).slice(0, 6).map((g) => companyRow(g, 2)), "No new matches. Run `seek scan` to look again."),
+  out.push(section(picks.length ? "Next by score" : "Best new matches", listOf(groupByCompany(S.matches).filter((g) => !picked.has(g.id)).slice(0, 6).map((g) => companyRow(g, 2)), "No new matches. Ask your agent to find jobs, or run `seek scan`."),
     S.matches_total ? h("a", { to: "matches", class: "small" }, "All " + num(S.matches_total)) : null));
   return out;
 }
@@ -767,7 +767,7 @@ function tabMatches() {
     if (view.sort === "new") groups.sort((a, b) => age(a) - age(b) || b.score - a.score);
     info.textContent = many(groups.length, "company", "companies") + ", " + many(found.length, "role");
     const left = groups.length - view.shown;
-    holder.replaceChildren(...[listOf(groups.slice(0, view.shown).map((g) => companyRow(g, 3, draw)), S.matches.length ? "Nothing matches that." : "No new matches. Run `seek scan` to look again."),
+    holder.replaceChildren(...[listOf(groups.slice(0, view.shown).map((g) => companyRow(g, 3, draw)), S.matches.length ? "Nothing matches that." : "No new matches. Ask your agent to find jobs, or run `seek scan`."),
       left > 0 ? button("Show " + Math.min(PAGE, left) + " more companies", () => { view.shown += PAGE; keepFocus(draw); }, "more", { "data-k": "more" }) : []].flat());
   };
   const search = h("input", { type: "search", id: "search", "data-k": "search", placeholder: "Search title, company, city, investor", "aria-label": "Search matches",
