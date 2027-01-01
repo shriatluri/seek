@@ -1,4 +1,16 @@
-"""What is left to set up, and the starter lists a new checkout begins with."""
+"""Add seek to the coding agents on this machine, and say what is left to set up.
+
+Agents read a skill from a folder with a SKILL.md in it, kept under their own home folder. Most
+share ~/.agents/skills; a few have their own. `seek install` writes a copy of each skill in
+.claude/skills/ into the folders of the agents it finds, and links the `seek` command.
+
+A copy differs from the original in three ways, because it is read far from this checkout:
+its name starts with `seek-` (so `track` or `reach` cannot collide with someone else's skill),
+it gives the full path of the command, and it carries the rules from CLAUDE.md, which an agent
+working in another folder would never see.
+
+Every copy holds MARK. Only a file that holds it is ever replaced or removed.
+"""
 from __future__ import annotations
 
 import json
@@ -172,6 +184,68 @@ def unlink_command(home: Path) -> bool:
 
 
 # --- the two entry points -------------------------------------------------------
+
+def _plan(keys: List[str], folder: Optional[str], home: Path) -> List[Tuple[Path, List[str]]]:
+    """Folders to write to, each with the agents it serves. Several agents share one folder."""
+    unknown = [key for key in keys if key not in BY_KEY]
+    if unknown:
+        raise ValueError(f"no agent called {', '.join(unknown)}. Known: {', '.join(BY_KEY)}. "
+                         "For any other, give its skills folder with --dir")
+    plan: Dict[Path, List[str]] = {}
+    for agent in ([BY_KEY[key] for key in keys] if keys or folder else detected(home)):
+        plan.setdefault(skills_dir(agent, home), []).append(agent.label)
+    if folder:
+        plan.setdefault(Path(folder).expanduser().resolve(), []).append("your folder")
+    return list(plan.items())
+
+
+def install(keys: List[str], folder: Optional[str] = None, home: Optional[Path] = None) -> Dict[str, Any]:
+    home = home or Path.home()
+    plan = _plan(keys, folder, home)
+    command = link_command(home)
+    places = [dict(add_skills(target), agents=labels) for target, labels in plan]
+    guide = next((str(Path(p["dir"]) / f"{PREFIX}setup" / "SKILL.md") for p in places
+                  if f"{PREFIX}setup" in p["skills"]), None)
+    return {"home": str(CODE), "command": command, "places": places, "setup_skill": guide}
+
+
+def install_text(result: Dict[str, Any], by_hand: bool = False) -> str:
+    """What happened. A person gets the short version; an agent is told where to carry on."""
+    command = result["command"]
+    agents = [label for place in result["places"] for label in place["agents"]]
+    lines = [f"seek is installed in {result['home']}", f"Added to {', '.join(agents)}"]
+    for place in result["places"]:
+        if place["not_ours"]:
+            lines.append(f"Left alone in {place['dir']}, seek did not write them: {', '.join(place['not_ours'])}")
+    if not command["linked"]:
+        lines.append(f"{command['path']} is something else, so the command was not linked. Use {COMMAND}")
+    lines.append("Open your page any time with: " + (
+        "seek" if command["linked"] and command["on_path"] else command["path"] if command["linked"] else str(COMMAND)))
+    if not by_hand:
+        lines += ["", f'Next: say "{START_PROMPT}" to your agent.']
+        if result["setup_skill"]:
+            lines.append(f"An agent that ran this for someone carries on with {result['setup_skill']}")
+    return "\n".join(lines)
+
+
+def remove(keys: List[str], folder: Optional[str] = None, home: Optional[Path] = None) -> Dict[str, Any]:
+    """Take the skills back out. The checkout, the profile and the data are never touched."""
+    home = home or Path.home()
+    if keys or folder:
+        targets = [target for target, _ in _plan(keys, folder, home)]
+    else:
+        targets = sorted({skills_dir(agent, home) for agent in AGENTS})
+    gone = {str(target): remove_skills(target) for target in targets}
+    unlinked = unlink_command(home) if not (keys or folder) else False
+    return {"removed": {k: v for k, v in gone.items() if v}, "command_unlinked": unlinked, "home": str(CODE)}
+
+
+def status(home: Optional[Path] = None) -> List[Dict[str, Any]]:
+    home = home or Path.home()
+    found = {a.key for a in detected(home)}
+    return [{"key": a.key, "agent": a.label, "found": a.key in found or (a.key == "shared" and (home / SHARED).is_dir()), "dir": str(skills_dir(a, home)),
+             "installed": _ours(skills_dir(a, home) / f"{PREFIX}setup")} for a in AGENTS]
+
 
 def profile_lacks(prof: Dict[str, Any]) -> List[str]:
     """What a first scan and a first draft cannot do without. Takes the profile as written: the

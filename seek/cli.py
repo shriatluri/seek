@@ -131,6 +131,28 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     return 0 if not failed else 1
 
 
+def cmd_install(args: argparse.Namespace) -> int:
+    if args.list:
+        found = install_mod.status()
+        _out(args, found, "\n".join(f"{'-' if not a['found'] else 'added' if a['installed'] else 'found':<6} {a['key']:<12} "
+                                    f"{a['agent']:<38} {a['dir']}" for a in found))
+        return 0
+    try:
+        if args.remove:
+            if not args.agents and not args.dir:
+                live.stop()
+            result = install_mod.remove(args.agents, args.dir)
+            lines = [f"Removed {n} skills from {where}" for where, n in result["removed"].items()] or ["No seek skills found."]
+            lines.append(f"Your profile and data are untouched in {result['home']}")
+            _out(args, result, "\n".join(lines))
+            return 0
+        result = install_mod.install(args.agents, args.dir)
+    except (ValueError, OSError) as err:
+        raise SystemExit(f"Not installed: {err}")
+    _out(args, result, install_mod.install_text(result))
+    return 0
+
+
 def cmd_setup(args: argparse.Namespace) -> int:
     conn = db.connect()
     install_mod.first_seed(conn)
@@ -762,6 +784,12 @@ def build_parser() -> argparse.ArgumentParser:
         return cmd
 
     add("doctor", cmd_doctor, "check the setup: profile, network, mail port and provider keys")
+    cmd = add("install", cmd_install, "add seek's skills to the coding agents on this machine, or take them out")
+    cmd.add_argument("agents", nargs="*", metavar="agent",
+                     help="which ones (default: every agent found): " + ", ".join(install_mod.BY_KEY))
+    cmd.add_argument("--dir", metavar="FOLDER", help="a skills folder of any other agent")
+    cmd.add_argument("--list", action="store_true", help="show the agents seek knows and which have it")
+    cmd.add_argument("--remove", action="store_true", help="take the skills and the command out; keeps your data")
     cmd = add("open", cmd_open, "open your page in the browser; the same as `seek` on its own")
     cmd.add_argument("--stop", action="store_true", help="stop the page's server, which otherwise keeps running")
     add("setup", cmd_setup, "watch the starter sources, then show what is left to set up")
