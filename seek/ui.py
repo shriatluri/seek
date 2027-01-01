@@ -236,6 +236,9 @@ def apply(conn: sqlite3.Connection, action: Any, redirect_uri: str = "", sender_
     if kind == "gmail_unlink":
         gmail.unlink()
         return {"message": "Gmail is disconnected."}
+    if kind == "offer_remove":
+        offers.remove(conn, _id(action.get("offer"), "offer"))
+        return {"message": "The offer is gone, with seek's copy of its letter."}
     return {"message": _apply_to_job(conn, kind, action, sender_name)}
 
 
