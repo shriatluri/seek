@@ -78,5 +78,11 @@ class Boards(unittest.TestCase):
         self.assertTrue(fields.wants_engineering(both))
         self.assertEqual([q.get("jobFunctions") for q in vc.consider_queries(both, True)], [["Marketing"], ["Engineering"], ["Engineering"]])
 
+    def test_a_hacker_news_line_gives_the_role_asked_for(self):
+        hit = {"objectID": "1", "comment_text": "Acme | Founding Engineer | Customer Success Lead | New York | Full-time. We build things for people."}
+        self.assertEqual(hn.parse_comment(hit)["title"], "Founding Engineer")
+        self.assertEqual(hn.parse_comment(hit, ["customer success"])["title"], "Customer Success Lead")
+
+
 if __name__ == "__main__":
     unittest.main()

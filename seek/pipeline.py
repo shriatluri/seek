@@ -6,7 +6,7 @@ import sqlite3
 from typing import Any, Callable, Dict, Iterable, List, Optional
 
 from . import company as company_mod
-from . import config, db, facts, http, outreach, quality, report
+from . import config, db, facts, fields, http, outreach, quality, report
 from .emails import waterfall
 from .people import finder, pick_targets, rank_for_job
 from .profile import dedup_key, score_job
@@ -188,7 +188,7 @@ def scan(conn: sqlite3.Connection, profile: Dict[str, Any], sources: Iterable[st
             elif source == "hn":
                 thread = hn.latest_thread()
                 say(f"HN: {thread['title'] if thread else 'no thread found'}")
-                raw = hn.scan(thread["id"]) if thread else []
+                raw = hn.scan(thread["id"], fields.other_roles(profile)) if thread else []
                 stats = ingest(conn, raw, profile)
             elif source == "simplify":
                 raw = []
