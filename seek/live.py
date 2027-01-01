@@ -1,6 +1,8 @@
-"""How far a running scan has got, for other processes to show.
+"""The page as something that is simply there: started in the background, opened once, kept current.
 
-The scan leaves its progress in data/scan.json while it runs.
+`seek open` (or just `seek` in a terminal) finds the page's server or starts it, then shows it in the
+browser. The server records where it listens in data/ui.json. A scan, which runs in another process,
+leaves how far it has got in data/scan.json, and the page reads that while it is running.
 """
 from __future__ import annotations
 
@@ -22,7 +24,11 @@ from . import config
 from .util import now_iso
 
 CODE = config.PACKAGE_DIR.parent
+COMMAND = CODE / "bin" / "seek"
 PORTS = range(8765, 8785)
+SEEN_RECENTLY = 70      # seconds; a page in a background tab may ask only once a minute
+
+
 def _write(path: Path, data: Dict[str, Any]) -> None:
     scratch = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     scratch.write_text(json.dumps(data), encoding="utf-8")
@@ -147,3 +153,72 @@ def stop() -> bool:
             return True
         time.sleep(0.05)
     return False
+
+
+def _free_port(usual: bool = True) -> int:
+    """The port this page had before, if it is free, so an open tab keeps working; then the first free one."""
+    before = [port for port in [_read(_server_path()).get("port")] if port in PORTS]
+    for port in before + list(PORTS) if usual else random.sample(PORTS, len(PORTS)):
+        with socket.socket() as probe:
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)     # as the server does: one just closed is free
+            try:
+                probe.bind(("127.0.0.1", port))
+                return port
+            except OSError:
+                continue
+    raise OSError(f"ports {PORTS[0]} to {PORTS[-1]} are all in use")
+
+
+def start() -> Dict[str, Any]:
+    """The running server, started first if need be."""
+    found = running()
+    if found and found.get("stamp") == code_stamp():
+        return found
+    if found:
+        stop()
+    log = config.data_dir() / "ui.log"
+    env = dict(os.environ, SEEK_PYTHON=sys.executable, SEEK_HOME=str(config.root()))
+    for attempt in range(4):      # something else may take the free port first
+        with open(log, "wb") as out:
+            child = subprocess.Popen([str(COMMAND), "ui", "--no-open", "--port", str(_free_port(attempt == 0))], env=env, cwd=str(CODE),
+                                     stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True)
+        for _ in range(200):
+            found = running()
+            if found:
+                return found
+            if child.poll() is not None:
+                break
+            time.sleep(0.05)
+    raise OSError(f"the page did not start; see {log}")
+
+
+def has_browser() -> bool:
+    """False where opening one would fail or start a text browser in the terminal."""
+    if os.environ.get("SSH_CONNECTION") or os.environ.get("SEEK_NO_BROWSER"):
+        return False
+    return sys.platform == "darwin" or bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+
+
+def open_page(always: bool = True) -> Dict[str, Any]:
+    """Show the page. Unless `always`, a page that is already open somewhere is left as the one."""
+    found = start()
+    seen = found.get("seen")
+    result = {"url": found["url"], "opened": False, "already_open": seen is not None and seen < SEEN_RECENTLY}
+    if has_browser() and (always or not result["already_open"]):
+        try:
+            result["opened"] = bool(webbrowser.open(found["url"]))
+        except webbrowser.Error:
+            pass
+    return result
+
+
+def open_text(result: Dict[str, Any]) -> str:
+    url = result["url"]
+    if result["opened"]:
+        return f"Your page is open: {url}"
+    if result["already_open"]:
+        return f"Your page is already open: {url}"
+    if os.environ.get("SSH_CONNECTION"):
+        port = url.rstrip("/").rsplit(":", 1)[1]
+        return f"Your page is at {url} on this machine. From yours: ssh -L {port}:127.0.0.1:{port} <this machine>, then open it."
+    return f"Open your page: {url}"

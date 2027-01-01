@@ -729,6 +729,20 @@ def cmd_ui(args: argparse.Namespace) -> int:
     return ui.serve(port=args.port, open_browser=not args.no_open)
 
 
+def cmd_open(args: argparse.Namespace) -> int:
+    if getattr(args, "stop", False):
+        stopped = live.stop()
+        _out(args, {"stopped": stopped}, "The page is stopped." if stopped else "The page was not running.")
+        return 0
+    install_mod.first_seed(db.connect())
+    try:
+        result = live.open_page(always=sys.stdout.isatty())
+    except OSError as err:
+        raise SystemExit(f"Could not open the page: {err}")
+    _out(args, result, live.open_text(result))
+    return 0
+
+
 # --- parser ------------------------------------------------------------------
 
 def build_parser() -> argparse.ArgumentParser:
@@ -748,6 +762,8 @@ def build_parser() -> argparse.ArgumentParser:
         return cmd
 
     add("doctor", cmd_doctor, "check the setup: profile, network, mail port and provider keys")
+    cmd = add("open", cmd_open, "open your page in the browser; the same as `seek` on its own")
+    cmd.add_argument("--stop", action="store_true", help="stop the page's server, which otherwise keeps running")
     add("setup", cmd_setup, "watch the starter sources, then show what is left to set up")
     cmd = add("profile", cmd_profile, "show the profile, check what it is missing, or change it")
     cmd.add_argument("action", nargs="?", default="show",

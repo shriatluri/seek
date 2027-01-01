@@ -23,6 +23,39 @@ class Folder(unittest.TestCase):
         self.addCleanup(env.stop)
 
 
+class Background(Folder):
+    def test_it_starts_once_is_found_again_and_stops(self):
+        self.assertIsNone(live.running())
+        self.addCleanup(live.stop)
+        first = live.open_page()
+        self.assertEqual(first, {"url": first["url"], "opened": False, "already_open": False})
+        pid = live.running()["pid"]
+        self.assertEqual(live.open_page()["url"], first["url"])
+        self.assertEqual(live.running()["pid"], pid)
+        with mock.patch.object(live, "code_stamp", lambda: -1):      # after an update
+            live.start()
+        self.assertNotEqual(live.running()["pid"], pid)
+        self.assertEqual(live.running()["url"], first["url"])       # the address a tab is open at stays good
+        self.assertTrue(live.stop())
+        self.assertFalse(live.stop())
+
+    def test_an_agent_does_not_open_a_second_tab(self):
+        found = {"url": "http://127.0.0.1:1/", "seen": 4.0}
+        with mock.patch.object(live, "start", lambda: found), mock.patch.object(live, "has_browser", lambda: True), \
+                mock.patch.object(live.webbrowser, "open", return_value=True) as opened:
+            self.assertFalse(live.open_page(always=False)["opened"])
+            self.assertTrue(live.open_page(always=True)["opened"])
+            found["seen"] = None
+            self.assertTrue(live.open_page(always=False)["opened"])
+        self.assertEqual(opened.call_count, 2)
+
+    def test_a_stale_record_is_not_a_server(self):
+        for record in ({"pid": os.getpid(), "port": 1}, {"pid": 999999999, "port": 8765}, {"port": "x"}, {}):
+            live._write(live._server_path(), record)
+            self.assertIsNone(live.running())
+            self.assertFalse(live.stop())
+
+
 class Progress(Folder):
     def test_a_scan_says_where_it_is_and_clears_up(self):
         progress = live.ScanProgress(["simplify", "yc"])
