@@ -1,0 +1,97 @@
+{
+  "name": "Andre Whitfield",
+  "headline": "Product designer moving from a bank to a startup",
+  "location": "Brooklyn, NY",
+  "start_date": "2027-02",
+  "education": [
+    {
+      "school": "Example College of Art",
+      "degree": "B.F.A.",
+      "field": "Design",
+      "end": "2022-05"
+    }
+  ],
+  "experience": [
+    {
+      "company": "Meridian Example Bank",
+      "title": "Product Designer",
+      "kind": "full_time",
+      "start": "2024-03",
+      "highlights": [
+        {
+          "text": "Redesigned account opening and raised completion from 41% to 63%",
+          "skills": [
+            "Figma"
+          ],
+          "tags": [
+            "design"
+          ]
+        }
+      ]
+    }
+  ],
+  "targets": {
+    "roles": [
+      "product designer",
+      "founding designer"
+    ],
+    "levels": [
+      "experienced"
+    ],
+    "years": 4,
+    "locations": [
+      "New York",
+      "Remote"
+    ],
+    "interests": [
+      "healthcare",
+      "climate"
+    ],
+    "skills": [
+      "Figma",
+      "prototyping"
+    ],
+    "stages": [
+      "seed",
+      "series a",
+      "series b"
+    ]
+  },
+  "preferences": {
+    "summary": "To be one of the first designers at a company that needs one",
+    "must_haves": [],
+    "dealbreakers": [
+      "crypto"
+    ]
+  },
+  "exclude": {
+    "keywords": [
+      "crypto"
+    ]
+  },
+  "pitch": {
+    "intro": "I am a product designer with four years at an agency and a bank",
+    "proof": [
+      {
+        "text": "I redesigned account opening at a bank and raised completion from 41% to 63%",
+        "tags": [
+          "onboarding",
+          "fintech"
+        ]
+      },
+      {
+        "text": "I built the design system four product teams share",
+        "tags": [
+          "design system"
+        ]
+      },
+      {
+        "text": "I ran 60 customer interviews last year",
+        "tags": [
+          "research"
+        ]
+      }
+    ],
+    "ask": "Would a 15-minute call next week make sense?"
+  }
+}
