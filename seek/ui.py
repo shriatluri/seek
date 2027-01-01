@@ -150,6 +150,8 @@ def state(conn: sqlite3.Connection, profile: Optional[Dict[str, Any]] = None, ra
         "generated_at": now_iso(),
         "today": today(),
         "last_scan": db.kv_get(conn, "last_scan"),
+        "scan": live.scanning(),
+        "mark": mark(conn),
         "min_score": floor,
         "statuses": list(db.JOB_STATUSES),
         "channels": list(track.CHANNELS),
@@ -165,6 +167,17 @@ def state(conn: sqlite3.Connection, profile: Optional[Dict[str, Any]] = None, ra
         "profile": {key: raw_profile[key] for key in _PROFILE_FIELDS if raw_profile.get(key)},
         "profile_check": profile_doc.check(raw_profile),
     }
+
+
+def mark(conn: sqlite3.Connection) -> str:
+    """Changes when there is something new to show. Cheap, so an open page can ask every few seconds."""
+    jobs = conn.execute("SELECT COUNT(*), SUM(score), MAX(status_at) FROM jobs").fetchone()
+    rest = conn.execute("SELECT (SELECT COUNT(*) FROM outreach), (SELECT MAX(id) FROM picks)").fetchone()
+    try:
+        written = config.profile_path().stat().st_mtime_ns
+    except OSError:
+        written = 0
+    return "/".join(str(part) for part in (*jobs, *rest, db.kv_get(conn, "last_scan"), written))
 
 
 def detail(conn: sqlite3.Connection, job_id: Optional[int] = None, company_id: Optional[int] = None) -> Dict[str, Any]:
@@ -353,6 +366,9 @@ class _Handler(BaseHTTPRequestHandler):
                 seen = type(self).seen
                 self._json(200, {"app": "seek", "pid": os.getpid(), "stamp": self.stamp,
                                  "seen": None if seen is None else round(time.monotonic() - seen, 1)})
+            elif path == "/api/progress":
+                with closing(db.connect(self.db_path)) as conn:
+                    self._json(200, {"ok": True, "scan": live.scanning(), "mark": mark(conn)})
             elif path == "/" and ("state" in query or "code" in query or "error" in query):
                 self._linked_back(query)
             elif path == "/":
