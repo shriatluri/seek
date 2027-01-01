@@ -1,12 +1,18 @@
 # seek
 
-A job-search toolkit for one person looking for startup roles: engineering, design, marketing, sales,
-operations, customer success, at any level of experience. It finds postings that fit
-your profile, the people behind each one, a work address with a label saying how sure it
-is, and a first-touch draft. Nothing goes out unless you press Send on that one message.
+Your coding agent finds you a startup job: openings that fit you, how good each company is, who to write to, and a
+first draft. For engineering, design, marketing, sales, operations and customer success, at any level of experience.
+Nothing goes out unless you press Send on that one message.
 
-It is a single command-line tool with no dependencies (Python 3.9+, standard library),
-built to be driven by you or by a coding agent. Everything works without API keys.
+![The page after a first scan, with sample data](personas/maya-new-grad-engineer/page.webp)
+
+- **Fast.** One command to install, one question to answer, and the first matches seconds later.
+- **Yours.** No account and no API keys. Your profile, offers and drafts are files on your computer.
+- **Plain.** One command-line tool and one local page, in Python 3.9+ with no dependencies.
+
+**Is it for you?** [Meet four people it helps](personas/): a [new-grad engineer](personas/maya-new-grad-engineer/), a
+[product designer](personas/andre-product-designer/), a [growth marketer](personas/nina-growth-marketer/) and a
+[teacher changing careers](personas/sam-career-changer/).
 
 ## Start
 
