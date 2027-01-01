@@ -112,6 +112,25 @@ class SetupState(Folder):
         db.kv_set(conn, "last_scan", "2027-01-01T00:00:00Z")
         self.assertIsNone(ui.state(conn)["setup"])
 
+    def test_the_dashboard_opens_with_the_first_few_companies_of_a_first_scan(self):
+        conn = db.connect()
+
+        def match(name):
+            company = db.upsert_company(conn, name)
+            job = db.upsert_job(conn, f"t:{name}:{db.one(conn, 'SELECT COUNT(*) AS n FROM jobs')['n']}", "manual", company, title="Engineer", score=80)
+            return job["id"]
+        for name in ("Acme", "Acme", "Acme", "Bolt"):
+            match(name)
+        with open(os.environ["SEEK_PROFILE"], "w", encoding="utf-8") as out:
+            json.dump(support.PROFILE, out)
+        self.assertIsNotNone(ui.state(conn)["setup"])       # two companies are not a choice yet
+        match("Cobalt")
+        state = ui.state(conn)
+        self.assertIsNone(state["setup"])
+        self.assertIsNone(state["last_scan"])
+        os.unlink(os.environ["SEEK_PROFILE"])               # matches for nobody: who they are still comes first
+        self.assertIsNotNone(ui.state(conn)["setup"])
+
 
 if __name__ == "__main__":
     unittest.main()

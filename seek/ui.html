@@ -328,11 +328,12 @@ async function refresh(quiet) {
   try {
     const data = await (await fetch("/api/state")).json();
     if (!data.ok) throw new Error(data.error);
-    const was = S.setup;
+    const was = S;
     S = data.state;
     lastRefresh = Date.now();
     renew();
-    if (was && !S.setup) toast("You are set up. These are your matches.");
+    if (was.setup && !S.setup) toast(S.last_scan ? "You are set up. These are your matches." : "Your first matches are in. More come as it reads on.");
+    else if (!was.last_scan && S.last_scan) toast("Every job board is read: " + many(S.matches_total, "match", "matches") + ".");
     else if (!quiet) toast("Up to date.");
   } catch (err) {
     if (!quiet) toast("Could not reach seek. Run `seek open` to start it again.", true);
@@ -344,7 +345,7 @@ async function watch() {
   try {
     const data = await (await fetch("/api/progress")).json();
     const moved = JSON.stringify(data.scan) !== JSON.stringify(S.scan);
-    if (data.ok && (data.mark !== S.mark || !data.scan !== !S.scan) && !typing() && !busy && Date.now() - lastRefresh > (S.sample ? 500 : S.scan && !S.setup ? 12000 : 2000)) await refresh(true);
+    if (data.ok && (data.mark !== S.mark || !data.scan !== !S.scan) && !typing() && !busy && Date.now() - lastRefresh > (S.sample ? 500 : !S.scan || S.setup ? 2000 : !S.last_scan && view.tab === "today" ? 5000 : 12000)) await refresh(true);
     else if (data.ok && moved) { S.scan = data.scan; if (view.kind === "tab" && view.tab === "today") render(); }
   } catch (err) { /* stopped or restarting; the next one may answer */ }
   setTimeout(watch, S.sample ? 1000 : S.setup || S.scan ? 3000 : 10000);
@@ -712,6 +713,8 @@ function tabToday() {
     h("div", { class: "stats" }, stat("To review", S.matches_total, "matches"), stat("Shortlisted", inPipeline("shortlisted"), "pipeline"),
       stat("Reached out", inPipeline("reached"), "pipeline"), stat("Applied", inPipeline("applied"), "pipeline"),
       stat("Interviewing", inPipeline("interviewing"), "pipeline"), stat("Offers", inPipeline("offer"), "pipeline"))];
+  if (!S.last_scan) out.push(S.scan ? section("Still reading", [h("p", { class: "about" }, "Start with what is here. Better matches move up as they are found."), scanBlock()])
+    : section("The first scan did not finish", [h("p", { class: "about" }, "What it found is below. To read the rest, tell your agent:"), sayBox("Run my first seek scan")]));
   const offers = S.offers.filter((o) => o.days_left != null);
   if (offers.length) out.push(section("Offers to decide on", offers.map((o) => h("div", { class: "row" }, h("a", { to: "profile", class: "name" }, offerName(o)), h("div", { class: "about" }, decideBy(o))))));
   if (due.length) out.push(section("Follow up", due.map(outreachRow)));

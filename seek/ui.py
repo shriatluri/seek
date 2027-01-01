@@ -39,6 +39,7 @@ from .util import age_label, days_since, now_iso, today
 
 DEFAULT_PORT = 8765
 MATCH_LIMIT = 3000
+FIRST_LOOK = 3         # companies with a match before the dashboard opens during a first scan
 MAX_BODY = 64 * 1024
 TEMPLATE = config.PACKAGE_DIR / "ui.html"
 FONTS = (("Geist", "geist.woff2"), ("Geist Mono", "geist-mono.woff2"))   # seek/fonts, SIL Open Font License
@@ -155,9 +156,7 @@ def state(conn: sqlite3.Connection, profile: Optional[Dict[str, Any]] = None, ra
         "scan": live.scanning(),
         "sample": bool(db.kv_get(conn, "demo")),      # `seek demo`: the page says its data is invented
         "mark": mark(conn),
-        # Until a first scan has finished the page shows the way there instead of an empty dashboard.
-        "setup": None if db.kv_get(conn, "last_scan") else {
-            "say": install.START_PROMPT, "lacks": install.profile_lacks(raw_profile)},
+        "setup": _setup(conn, raw_profile, fresh),
         "min_score": floor,
         "statuses": list(db.JOB_STATUSES),
         "channels": list(track.CHANNELS),
@@ -174,6 +173,15 @@ def state(conn: sqlite3.Connection, profile: Optional[Dict[str, Any]] = None, ra
         "profile": {key: raw_profile[key] for key in _PROFILE_FIELDS if raw_profile.get(key)},
         "profile_check": profile_doc.check(raw_profile),
     }
+
+
+def _setup(conn: sqlite3.Connection, raw_profile: Dict[str, Any], fresh: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """Until there is something to look at, the page shows the way there instead of an empty dashboard. A first
+    scan goes on for minutes, so its first few companies are enough."""
+    lacks = install.profile_lacks(raw_profile)
+    if db.kv_get(conn, "last_scan") or (not lacks and len({job["company_id"] for job in fresh}) >= FIRST_LOOK):
+        return None
+    return {"say": install.START_PROMPT, "lacks": lacks}
 
 
 def mark(conn: sqlite3.Connection) -> str:
