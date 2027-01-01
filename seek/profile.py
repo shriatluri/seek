@@ -9,7 +9,7 @@ import json
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import config, quality
+from . import config, fields, quality
 from .util import company_key, days_since
 
 STILL_LISTED_DAYS = 14   # a posting its source showed this recently counts as open
@@ -86,6 +86,8 @@ def load(path: Optional[str] = None) -> Dict[str, Any]:
             merged[key].update(value)
         else:
             merged[key] = value
+    if (data.get("exclude") or {}).get("title") is None:
+        merged["exclude"]["title"] = fields.default_title_exclusions(merged, merged["exclude"]["title"])
     return merged
 
 
@@ -142,8 +144,9 @@ def score_job(job: Dict[str, Any], profile: Dict[str, Any]) -> Tuple[int, List[s
 
     if company_key(company) in {company_key(c) for c in exclude.get("companies", [])}:
         return 0, ["company is on the exclude list"]
+    strong = next((r for r in targets.get("roles", []) if _word_in(r, title_l)), None)
     for word in exclude.get("title", []):
-        if _word_in(word, title_l):
+        if _word_in(word, title_l) and not (strong and _word_in(word, strong.lower())):   # "product manager" was asked for
             return 0, [f"title contains '{word}'"]
     blob = " ".join([title_l, description.lower(), (job.get("one_liner") or "").lower(),
                      " ".join(job.get("tags") or []).lower()])
@@ -153,11 +156,12 @@ def score_job(job: Dict[str, Any], profile: Dict[str, Any]) -> Tuple[int, List[s
 
     # Role
     score = 0
-    strong = next((r for r in targets.get("roles", []) if _word_in(r, title_l)), None)
-    if strong and not _OFF_DISCIPLINE.search(title):
+    engineering = fields.wants_engineering(profile)
+    asked_for = bool(strong) and (strong in fields.other_roles(profile) or not _OFF_DISCIPLINE.search(title))
+    if asked_for:
         score += 10
         reasons.append(f"role: {strong}")
-    elif _ENGINEERISH.search(title) and not _OFF_DISCIPLINE.search(title):
+    elif engineering and _ENGINEERISH.search(title) and not _OFF_DISCIPLINE.search(title):
         score += 5
         reasons.append("role: engineering, not a listed title")
     else:
