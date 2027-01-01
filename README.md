@@ -16,8 +16,9 @@ curl -fsSL https://raw.githubusercontent.com/shriatluri/seek/main/install.sh | s
 
 1. **It installs and opens your page.** Press Enter and your coding agent starts on the rest.
 2. **Tell your agent about you.** It reads your resume and asks what you want. The page fills in as you talk.
-3. **Pick the jobs you like.** It reads the job boards, and the page turns into your dashboard. The first
-   matches take a minute or so, the full scan several.
+3. **Pick the jobs you like.** It reads the job boards, and the page turns into your dashboard with the first
+   matches, seconds later. The rest of the scan takes two to three minutes, and better matches move up as
+   they are found.
 
 After that, `seek` opens the page, and you ask your agent for the rest: "find me jobs", "how good is
 this company", "who do I contact about this one".
@@ -50,7 +51,7 @@ git clone https://github.com/shriatluri/seek.git && cd seek
 bin/seek setup                           # watches the starter job boards; shows what is left to do
 cp profile.example.json profile.json     # then replace every line with your own
 bin/seek doctor                          # checks Python, the profile, network, mail port, keys
-bin/seek scan                            # about ten minutes the first time
+bin/seek scan                            # two to three minutes the first time; `bin/seek open` shows matches as they come
 bin/seek jobs                            # the shortlist by company, best first
 bin/seek reach ID                        # one posting: people, addresses, drafts
 ```
@@ -193,7 +194,7 @@ watches 70 of them; `seek vcs add <host>` adds another and works out its platfor
   page. seek stores it under that page's identity, so one opening listed by three investors
   and by the company itself is one row, marked "backed by" all three.
 - When a posting fits, the company's own board joins your watchlist (`seek boards list` marks
-  these), so later scans read every opening there and notice when one closes. Turn this off
+  these), so seek reads every opening there and notices when one closes. Turn this off
   with `SEEK_AUTO_WATCH=0`; a board you remove is not added back.
 
 What it does not see: boards on the Getro platform return only the 20 newest matches per
@@ -289,7 +290,7 @@ procedures. Installed copies have `seek-` in front of the name and carry the rul
 seek/sources/    job sources (ATS boards, VC portfolio boards, YC, HN, new-grad lists, single URLs)
 seek/people/     who to contact, and ranking them
 seek/emails/     patterns, DNS, the mail-server check, the provider waterfall
-seek/pipeline.py scan and reach
+seek/scan.py     reading every source at once; seek/pipeline.py scores, stores and does reach
 seek/picks.py    the agent's picks, kept apart from the scores
 seek/quality.py  how good a company is; seek/facts.py holds the sourced facts it reads
 seek/install.py  adding the skills to coding agents; first-time setup
