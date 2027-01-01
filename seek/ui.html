@@ -833,7 +833,7 @@ function frame() {
   document.getElementById("tabs").replaceChildren(...TABS.filter(([id]) => !S.setup || id === "today" || id === "profile").map(([id, name]) =>
     h("a", { to: id, "data-k": "tab-" + id, "aria-current": view.tab === id ? at : null }, S.setup && id === "today" ? "Setup" : name)));
   const swap = dark() ? "Use the light theme" : "Use the dark theme";
-  document.getElementById("tools").replaceChildren(h("span", { class: "mono" }, "seek"),
+  document.getElementById("tools").replaceChildren(h("span", { class: "mono" }, S.sample ? "seek, with sample data" : "seek"),
     h("span", { style: "display:flex;gap:6px" }, LIVE ? h("button", { class: "icon", type: "button", title: "Refresh", "aria-label": "Refresh", "data-k": "refresh", on: { click: () => refresh(false) } }, icon("refresh")) : "",
     h("button", { class: "icon", type: "button", title: swap, "aria-label": swap, "data-k": "theme", on: { click: switchTheme } }, icon(dark() ? "sun" : "moon"))));
 }
