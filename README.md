@@ -28,11 +28,28 @@ a Hacker News comment, or any page that carries schema.org job data).
 **Finds jobs** from sources that need no login: Y Combinator company pages, the portfolio
 job boards of venture firms, the monthly Hacker News Who is Hiring thread, public new-grad
 lists, and the job boards of companies you choose to watch. Each posting gets a score from
-0 to 100 and the reasons for it. The company counts most (up to 40 points): who backs it,
-ranked S to F in `seek/investor_tiers.json`, plus its stage and size. Role, level, location,
-your interests and the posting's age make up the rest. The investor ranking is opinion; put
-your own in the profile (`targets.investor_tiers`), and name companies you want
-(`targets.companies`) to lift them.
+0 to 100 and the reasons for it. The company counts most (up to 60 points). Role, level,
+location, your interests and the posting's age make up the rest, and a wrong level or city
+costs more than any company can make up.
+
+**Judges the company** the way an early investor would, on six parts: investors (22), talent
+(22), product-market fit (18), numbers (16), upside left (14) and momentum (8). Each part is
+worked out from stored facts with a source, a date and who said it; nobody types a score.
+- What is unknown is left out, not counted as zero, and a little-known company is pulled
+  toward an average startup. Every score shows how much is known.
+- Facts fade: last year's revenue counts for less than last month's. A company's own claims
+  count for less than a third party's.
+- Upside is also a ceiling, so a famous company that is already worth billions cannot top the list.
+- `seek company research` lists the blind spots: companies that could rank high if looked up.
+
+Investors are ranked S to F in `seek/investor_tiers.json`. That ranking is opinion; put your own
+in the profile (`targets.investor_tiers`), and name companies you want (`targets.companies`) to
+lift them.
+
+**Adds judgment.** A score cannot have a hunch, so an agent keeps its own list of up to ten picks
+(the `live-rankings` skill), each with a reason and a doubt. Picks never change a score. Skip one on
+the page and press "Say why": the agent reads that before its next list. `seek picks review` shows
+whether you keep its picks more often than the score's own top of the list.
 
 **Finds the people.** In order: founders and the hiring manager named on a YC posting,
 contacts printed in the posting, addresses the company publishes on its own site, and
@@ -76,13 +93,18 @@ bin/seek ui
 opens one page in your browser with everything in one place:
 
 - **Today**: counts for each stage, follow-ups that are due, drafts ready to send, the best new matches.
-- **Pipeline**: every posting you shortlisted, reached out about or applied to, with the people
-  at each company, their addresses and how sure each address is. Change a status or add a note here.
+- **Matches**: every unreviewed match by company, with search, a lowest score, and order by match,
+  company or age. Shortlist, mark applied or skip; each can be undone.
+- **Pipeline**: every posting you shortlisted, reached out about or applied to, and what each is waiting on.
 - **Outreach**: everyone you have a draft for or have written to. Read and edit a draft, then
   send it from the page with your Gmail (below), or copy it into your own mail and press
   "I sent it". Later record a reply, no reply or a bounce.
-- **Matches**: the unreviewed shortlist with search. Shortlist, mark applied or skip.
 - **Profile**: what seek knows about you and what it is still missing.
+
+Open a role for its people (and how sure each address is), why it fits, its text and your notes.
+Open a company for each part of its score with the evidence and a link to where it came from.
+The page follows your system's light or dark theme; the sun or moon at the top right switches it.
+`/` jumps to search and Esc goes back.
 
 The page never edits the profile, and sends mail only as described below. It is served on
 `127.0.0.1` only, so it is reachable from this machine and nowhere else. To use it with seek running on a server,
@@ -172,6 +194,10 @@ hosts block; `seek doctor` reports which you have. Without it, pattern addresses
 | `seek digest [--all]` | Markdown summary: new matches, in progress, follow-ups due |
 | `seek boards add "<company>"` | Watch a company's job board |
 | `seek vcs list` / `seek vcs add <host>` | The venture firms' portfolio boards being read |
+| `seek picks` / `seek picks review` | The agent's picks; how they are doing against the score |
+| `seek company show "<company>"` | How good it is, part by part, with the evidence |
+| `seek company research` / `facts "<company>" --file F` | Which companies to look up; store sourced facts |
+| `seek company refresh` | Re-read the free sources and judge every company again |
 | `seek company set-domain "<company>" <domain>` | Correct a wrong email domain |
 | `seek profile check` / `merge <file>` / `set <field> <value>` | See what the profile lacks; change it |
 | `seek rescore` | Re-score after editing the profile by hand |
@@ -215,6 +241,8 @@ seek/sources/    job sources (ATS boards, VC portfolio boards, YC, HN, new-grad 
 seek/people/     who to contact, and ranking them
 seek/emails/     patterns, DNS, the mail-server check, the provider waterfall
 seek/pipeline.py scan and reach
+seek/picks.py    the agent's picks, kept apart from the scores
+seek/quality.py  how good a company is; seek/facts.py holds the sourced facts it reads
 seek/cli.py      the commands
 ```
 

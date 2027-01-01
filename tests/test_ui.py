@@ -1,6 +1,7 @@
 """The local page: what it is given, what it may change, and what the server refuses."""
 import http.client
 import json
+import re
 import threading
 import unittest
 
@@ -31,6 +32,22 @@ class StateTests(unittest.TestCase):
         self.assertEqual(person["status_label"], "pattern, domain accepts all")
         self.assertEqual(state["outreach"][0]["status"], "drafted")
         self.assertEqual(state["outreach"][0]["body"], "Hi Jane,\n\nA draft.")
+
+    def test_what_is_true_of_a_company_is_sent_once_and_without_its_evidence(self):
+        job = dict(db.get_job(self.conn, self.ids["strong"]), stage="seed", reasons=json.dumps(["role: backend", "investors: X (S)"]),
+                   assessment=json.dumps({"score": 70, "coverage": 0.5, "verdict": "Good.", "assessed_on": "2027-01-01", "parts": [
+                       {"key": "talent", "label": "Talent", "score": 80, "weight": 1, "evidence": [{"text": "a fact"}]},
+                       {"key": "pmf", "label": "Product-market fit", "score": None, "weight": 1, "evidence": []}]}))
+        brief, full = ui._company_view(job), ui._company_view(job, full=True)
+        self.assertEqual(brief["why"], ["investors: X (S)"])
+        self.assertEqual(ui._job_view(job)["reasons"], ["role: backend"])
+        self.assertEqual([p["score"] for p in brief["assessment"]["parts"]], [80, None])
+        self.assertNotIn("a fact", json.dumps(brief))
+        self.assertIn("a fact", json.dumps(full))
+        for broken in (None, "", "not json", "[1]"):
+            self.assertIsNone(ui._company_view(dict(job, assessment=broken))["assessment"])
+        state = self.state()
+        self.assertEqual(state["companies"][state["matches"][0]["company_id"]]["name"], "Acme")
 
     def test_the_profile_is_shown_without_the_email_address(self):
         state = self.state()
@@ -100,7 +117,7 @@ class PageTests(unittest.TestCase):
         text = ui.page({"live": False, "state": {"matches": [{"title": hostile}]}})
         self.assertNotIn(hostile, text)
         self.assertNotIn("<img src=x", text)
-        self.assertEqual(text.count("</script>"), 1)
+        self.assertEqual(text.count("</script>"), 2)   # the theme, then the page; none from the data
         start = text.index("const BOOT = ") + len("const BOOT = ")
         boot = json.loads(text[start:text.index(";\n", start)])
         self.assertEqual(boot["state"]["matches"][0]["title"], hostile)
@@ -111,8 +128,25 @@ class PageTests(unittest.TestCase):
         self.assertNotIn("__NONCE__", exported)
         self.assertNotIn("__POLICY__", exported)
         served = ui.page({"live": True, "token": "t", "state": {}}, "abc123")
-        self.assertIn('<script nonce="abc123">', served)
+        self.assertEqual(served.count('<script nonce="abc123">'), 2)
+        self.assertEqual(served.count("<script"), 2)
         self.assertNotIn("http-equiv", served)
+
+    def test_the_page_carries_its_typefaces_and_names_no_outside_file(self):
+        text = ui.page({"live": True, "token": "t", "state": {}}, "abc123")
+        self.assertNotIn("__FONTS__", text)
+        self.assertEqual(text.count("@font-face"), len(ui.FONTS))
+        for outside in ('src="http', "url(http", "@import", '<link rel="stylesheet"'):
+            self.assertNotIn(outside, text)
+
+    def test_both_themes_define_the_same_colors(self):
+        css = ui.TEMPLATE.read_text(encoding="utf-8")
+        names = lambda block: set(re.findall(r"(--[a-z0-9-]+):", block))
+        light = css.split(":root {", 1)[1].split("}", 1)[0]
+        system = css.split(':root:not([data-theme="light"]) {', 1)[1].split("}", 1)[0]
+        chosen = css.split(':root[data-theme="dark"] {', 1)[1].split("}", 1)[0]
+        self.assertEqual(names(light), names(system))
+        self.assertEqual("".join(system.split()), "".join(chosen.split()))
 
 
 class ServerTests(unittest.TestCase):
@@ -159,6 +193,23 @@ class ServerTests(unittest.TestCase):
             self.assertEqual(response.status, 403, path)
             self.assertNotIn(self.token, text)
             self.assertNotIn("Jane", text)
+
+    def test_one_posting_and_one_company_can_be_opened(self):
+        response, text = self.request("GET", f"/api/job?id={self.ids['strong']}")
+        data = json.loads(text)
+        self.assertEqual(response.status, 200)
+        self.assertEqual(data["job"]["people"][0]["full_name"], "Jane Doe")
+        self.assertIn("description", data["job"])
+        response, text = self.request("GET", f"/api/company?id={data['job']['company_id']}")
+        self.assertEqual([j["id"] for j in json.loads(text)["jobs"]], [self.ids["strong"]])
+        for path, code in (("/api/job?id=99999", 404), ("/api/company?id=99999", 404), ("/api/job?id=1%20or%201", 400),
+                           ("/api/job?id=-1", 400), ("/api/job", 400), ("/api/job?id=" + "9" * 40, 400)):
+            response, text = self.request("GET", path)
+            self.assertEqual(response.status, code, path)
+            self.assertFalse(json.loads(text)["ok"])
+        response, text = self.request("GET", f"/api/job?id={self.ids['strong']}", headers={"Host": "attacker.example"})
+        self.assertEqual(response.status, 403)
+        self.assertNotIn("Jane", text)
 
     def test_a_change_needs_the_token_from_the_page(self):
         action = {"kind": "status", "job": self.ids["strong"], "status": "applied"}

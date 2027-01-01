@@ -44,7 +44,7 @@ def collapse_duplicates(jobs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 
 # Reasons that describe the company, not one role at it. The grouped list shows them once.
-_COMPANY_REASONS = ("investors:", "stage:", "hiring", "a company you named", "team of", "public or acquired")
+_COMPANY_REASONS = ("company:", "investors:", "stage:", "hiring", "a company you named", "team of", "public or acquired")
 
 
 def company_reasons(reasons: List[str]) -> List[str]:
@@ -75,6 +75,7 @@ def _select(conn: sqlite3.Connection, status: Optional[str] = None, min_score: i
     for job in jobs:
         job["reasons"] = json.loads(job["reasons"]) if job.get("reasons") else []
         job["investors"] = json.loads(job["investors"]) if job.get("investors") else []
+        job["assessment"] = json.loads(job["assessment"]) if job.get("assessment") else None
     return jobs
 
 
@@ -99,7 +100,7 @@ def group_by_company(jobs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         if group is None:
             group = groups[job["company_id"]] = {
                 "company": job["company"], "score": job["score"], "one_liner": job.get("one_liner"),
-                "why": company_reasons(job.get("reasons")), "roles": [],
+                "why": company_reasons(job.get("reasons")), "assessment": job.get("assessment"), "roles": [],
             }
         group["roles"].append(job)
     return list(groups.values())
@@ -136,11 +137,42 @@ def job_line(job: Dict[str, Any]) -> str:
     return f"{bits[0]:<6} {bits[1]}  {bits[2]:<24}  {bits[3]:<46}  " + " · ".join(tail)
 
 
+_PART_SHORT = {"investors": "investors", "talent": "talent", "pmf": "fit", "numbers": "numbers",
+               "momentum": "momentum", "upside": "upside"}
+
+
+def assessment_line(assessment: Optional[Dict[str, Any]]) -> str:
+    """'quality 74 (62% known): investors 92, talent 78, fit ?, ...' on one line; ? is unknown."""
+    if not assessment:
+        return "quality not assessed yet: seek rescore"
+    parts = ", ".join(f"{_PART_SHORT.get(p['key'], p['key'])} {'?' if p['score'] is None else p['score']}"
+                      for p in assessment["parts"])
+    score = "?" if assessment["score"] is None else assessment["score"]
+    return f"quality {score} ({assessment['coverage']:.0%} known): {parts}"
+
+
+def assessment_lines(assessment: Optional[Dict[str, Any]]) -> List[str]:
+    """The whole memo for one company: each part, its score, and the evidence with its source."""
+    if not assessment:
+        return ["Not assessed yet. Run: seek rescore"]
+    score = "unknown" if assessment["score"] is None else f"{assessment['score']} of 100"
+    lines = [f"Quality: {score}, {assessment['coverage']:.0%} known, assessed {assessment['assessed_on']}",
+             assessment["verdict"]]
+    for part in assessment["parts"]:
+        lines += ["", f"{part['label']} (weight {part['weight']}): " + ("unknown" if part["score"] is None else str(part["score"]))]
+        for item in part["evidence"]:
+            source = " · ".join(str(x) for x in (item["kind"], item["date"] or "undated", item["url"]) if x)
+            lines += [f"  - {item['text']}", f"    {source}"]
+    return lines
+
+
 def company_lines(group: Dict[str, Any]) -> List[str]:
     """A company and its roles for the terminal: one heading line, then a line per role."""
     count = group["open_roles"]
     head = f"{group['company']}  ({count} role{'' if count == 1 else 's'})"
-    lines = [" · ".join([head] + group["why"])]
+    lines = [" · ".join([head] + [reason for reason in group["why"] if not reason.startswith("company:")])]
+    if group.get("assessment"):
+        lines.append("  " + assessment_line(group["assessment"]))
     for job in group["roles"]:
         tail = [clip(job.get("location") or "location not given", 26), age_label(job.get("posted_at")), job["source"]]
         if job.get("contacts"):

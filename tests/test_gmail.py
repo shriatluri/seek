@@ -236,7 +236,7 @@ class PageSendTests(GmailCase):
         self.refused("placeholder", body="Hi Jane,\n\n[One sentence on what you did that matches this role.]")
         self.refused("one line", subject="Hi\nBcc: x@example.com")
         self.refused("one line", subject="  ")
-        self.refused("empty or far too long", body="Hi")
+        self.refused("between 20 and 20,000", body="Hi")
 
     def test_it_stops_at_the_daily_limit(self):
         self.link()

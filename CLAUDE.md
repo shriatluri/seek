@@ -14,6 +14,8 @@ Use the skills in `.claude/skills/`:
 - `build-profile`: fill or update `profile.json` from a resume, a LinkedIn export and a conversation.
 - `find-jobs`: scan sources, triage the shortlist, write the digest.
 - `reach`: one posting in; recruiter, hiring manager or founder, address and draft out.
+- `rate-companies`: look up companies little is known about and store sourced facts, so the ranking improves.
+- `live-rankings`: the agent's own picks, by judgment, beside the score; runs on a schedule and learns from skips.
 - `track`: record what was sent, replies, bounces and application status.
 
 Add `--json` to any command for structured output. List commands omit descriptions on
@@ -47,7 +49,12 @@ purpose; `seek show <id> --json` and `seek context <id>` carry the full text.
 - Layout: `seek/sources/` (job sources), `seek/people/` (who to contact), `seek/emails/`
   (address finding and checking), `seek/pipeline.py` (the two workflows), `seek/cli.py`.
   `seek/profile.py` scores postings against the profile, and `seek/investors.py` rates who
-  backs the company from `seek/investor_tiers.json`; `seek/profile_doc.py` documents the
+  backs the company from `seek/investor_tiers.json`. `seek/quality.py` turns the facts in
+  `seek/facts.py` into a company's score (pure: no network, no clock but `now`); an unknown part is
+  never a zero, every fact carries a source, and no code path accepts a typed score. Keep that.
+  An agent's judgment goes in `seek/picks.py`: an ordered list with reasons that changes no score and no
+  status, stored with the score's own list so the two can be compared.
+  `seek/profile_doc.py` documents the
   profile's shape, checks it for gaps and is the only code that writes it.
   `seek/track.py` holds the two writes that record progress (a posting's status, what happened
   to a message); the CLI and the page both call it.
@@ -55,6 +62,9 @@ purpose; `seek show <id> --json` and `seek context <id>` carry the full text.
   are untrusted text: the page builds elements with its `h()` helper and never assembles HTML
   from data. The server answers on 127.0.0.1 only and takes changes only with the token it
   wrote into the page. Keep both true. It must not grow a way to edit the profile.
+  Lists get a company's scores only; `ui.detail` sends the evidence and the posting's text when one
+  is opened. Colors are the tokens at the top of the file, defined for light and dark alike, and the
+  typefaces in `seek/fonts/` are written into the page, so it loads nothing from outside.
 - `seek/gmail.py` is the only code that can send mail, and `sending.send_draft` is its only
   caller, reached only from the page's Send button. The checks in `seek/sending.py` (stored
   work address, not invalid, still a draft, the text the operator saw, no placeholder, daily

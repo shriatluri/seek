@@ -24,9 +24,9 @@ def set_status(conn: sqlite3.Connection, job: Dict[str, Any], status: str, note:
     note = " ".join((note or "").split())
     if note:
         merged = ((job.get("notes") or "") + f"\n{now_iso()[:10]}: {note}").strip()
-        conn.execute("UPDATE jobs SET status = ?, notes = ? WHERE id = ?", (status, merged, job["id"]))
+        conn.execute("UPDATE jobs SET status = ?, notes = ?, status_at = ? WHERE id = ?", (status, merged, now_iso(), job["id"]))
     else:
-        conn.execute("UPDATE jobs SET status = ? WHERE id = ?", (status, job["id"]))
+        conn.execute("UPDATE jobs SET status = ?, status_at = ? WHERE id = ?", (status, now_iso(), job["id"]))
     conn.commit()
 
 
@@ -70,7 +70,7 @@ def record_outreach(conn: sqlite3.Connection, job: Dict[str, Any], person: Dict[
                      "WHERE job_id = ? AND person_id = ? AND channel = ?",
                      (stamp, sent_via, message_id, job["id"], person["id"], channel))
     if status == "sent" and job["status"] in ("new", "shortlisted"):
-        conn.execute("UPDATE jobs SET status = 'reached' WHERE id = ?", (job["id"],))
+        conn.execute("UPDATE jobs SET status = 'reached', status_at = ? WHERE id = ?", (stamp, job["id"]))
     if status == "bounced" and channel == "email":
         conn.execute("UPDATE people SET email_status = 'invalid', updated_at = ? WHERE id = ?", (stamp, person["id"]))
     conn.commit()

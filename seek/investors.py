@@ -30,6 +30,9 @@ _CUE = re.compile(
     r"series [a-f]\b|seed round|angels?)"
 )
 _LED = re.compile(r"(?i)\b(?:co-)?led by\b([^.\n;]{0,160})")
+# Where the names of those who led stop and the names of those who joined start:
+# "led by Menlo Ventures, alongside TCV", "led by Accel, bringing our total from investors including GV".
+_JOINED = re.compile(r"(?i)\b(?:alongside|with|backed|joined|participation|participating|bringing|including|following|after)\b")
 _BEFORE, _AFTER = 80, 320    # characters of text read around a funding word
 
 
@@ -55,7 +58,7 @@ class _Table:
         # A name that is also a word counts only where a list of investors would put it:
         # after "by", "from", "include", "and", a comma. "Thrive in ambiguity" opens a sentence.
         self.guarded = re.compile(
-            r"(?:(?<![A-Za-z])(?:by|from|includes?|including|like|and|with)\s+|[,&:]\s*)"
+            r"(?:(?<![A-Za-z])(?:by|from|includes?|including|like|and|with|alongside)\s+|[,&:]\s*)"
             r"(" + _any_of(guarded) + r")(?![A-Za-z0-9])")
 
     def named_in(self, text: str) -> List[str]:
@@ -110,7 +113,7 @@ def rate(names: List[str], text: str = "", overrides: Optional[Dict[str, str]] =
             for found in table.named_in(text[max(0, cue.start() - _BEFORE): cue.end() + _AFTER]):
                 led.setdefault(found, False)
         for claim in _LED.finditer(text):
-            for found in table.named_in(claim.group(1)):
+            for found in table.named_in("led by " + _JOINED.split(claim.group(1), maxsplit=1)[0]):
                 led[found] = True
     rated = []
     for name, is_lead in led.items():

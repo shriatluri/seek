@@ -1,4 +1,4 @@
-"""SQLite store: companies, jobs, people, outreach, watched boards and a cost ledger.
+"""SQLite store: companies, jobs, people, outreach, watched boards, company facts and a cost ledger.
 
 One file at data/seek.db. Every table is plain enough to inspect with the sqlite3 CLI.
 """
@@ -138,6 +138,43 @@ CREATE TABLE IF NOT EXISTS kv (
     key TEXT PRIMARY KEY,
     value TEXT
 );
+CREATE TABLE IF NOT EXISTS company_facts (
+    id INTEGER PRIMARY KEY,
+    company_id INTEGER NOT NULL REFERENCES companies(id),
+    metric TEXT NOT NULL,
+    value REAL,
+    label TEXT,
+    led INTEGER NOT NULL DEFAULT 0,
+    text TEXT NOT NULL,
+    url TEXT,
+    job_id INTEGER REFERENCES jobs(id),
+    fact_date TEXT,
+    kind TEXT NOT NULL,
+    origin TEXT NOT NULL,
+    recorded_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS company_facts_company ON company_facts(company_id, metric);
+CREATE TABLE IF NOT EXISTS company_history (
+    id INTEGER PRIMARY KEY,
+    company_id INTEGER NOT NULL REFERENCES companies(id),
+    metric TEXT NOT NULL,
+    source TEXT NOT NULL,
+    seen_on TEXT NOT NULL,
+    value REAL NOT NULL,
+    UNIQUE(company_id, metric, source, seen_on)
+);
+CREATE TABLE IF NOT EXISTS picks (
+    id INTEGER PRIMARY KEY,
+    made_at TEXT NOT NULL,
+    source TEXT NOT NULL,
+    place INTEGER NOT NULL,
+    company_id INTEGER NOT NULL REFERENCES companies(id),
+    job_id INTEGER NOT NULL REFERENCES jobs(id),
+    score_place INTEGER,
+    why TEXT,
+    doubt TEXT
+);
+CREATE INDEX IF NOT EXISTS picks_run ON picks(source, made_at);
 """
 
 JOB_STATUSES = ("new", "shortlisted", "reached", "applied", "interviewing", "offer", "rejected", "skipped")
@@ -162,6 +199,8 @@ def connect(path: Optional[str] = None) -> sqlite3.Connection:
 _ADDED_COLUMNS = (
     ("companies", "investors", "TEXT"),   # JSON list of investor names, from VC job boards
     ("companies", "stage", "TEXT"),       # funding stage as the source reported it, e.g. 'seed'
+    ("companies", "assessment", "TEXT"),  # JSON from quality.assess: how good the company is, and why
+    ("jobs", "status_at", "TEXT"),        # when the operator last decided on it
     ("boards", "origin", "TEXT"),         # 'seed', 'manual' or 'vc' (found through a VC board)
     ("outreach", "sent_via", "TEXT"),     # 'gmail' when the page sent it; empty when the operator sent it elsewhere
     ("outreach", "sent_at", "TEXT"),
@@ -307,7 +346,8 @@ def upsert_job(conn: sqlite3.Connection, uid: str, source: str, company_id: int,
 
 JOB_SELECT = """
 SELECT j.*, c.name AS company, c.domain AS domain, c.yc_batch AS yc_batch, c.team_size AS team_size,
-       c.one_liner AS one_liner, c.website AS website, c.investors AS investors, c.stage AS stage
+       c.one_liner AS one_liner, c.website AS website, c.investors AS investors, c.stage AS stage,
+       c.assessment AS assessment
 FROM jobs j JOIN companies c ON c.id = j.company_id
 """
 
