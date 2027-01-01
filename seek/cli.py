@@ -91,7 +91,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         ready = bool(prof.get("name")) and bool((prof.get("pitch") or {}).get("proof"))
         check("profile", ready, f"{path}" + ("" if ready else " (fill in name and pitch.proof)"))
     else:
-        check("profile", False, f"{path} missing. Copy profile.example.json to profile.json and edit it.")
+        check("profile", False, f"{path} missing. Ask your agent to \"set up seek\", or see: seek setup")
     try:
         online = bool(dns.mx_hosts("google.com"))
         check("network", online, "DNS-over-HTTPS reachable" if online else "DNS lookup returned nothing")
