@@ -59,6 +59,10 @@ purpose; `seek show <id> --json` and `seek context <id>` carry the full text.
   profile's shape, checks it for gaps and is the only code that writes it.
   `seek/track.py` holds the two writes that record progress (a posting's status, what happened
   to a message); the CLI and the page both call it.
+- `install.sh` fetches the code; `seek/install.py` copies the skills into other agents' folders as
+  `seek-<name>`, adding the command's full path and the rules section above (its heading is looked up, so
+  keep it). It replaces and removes only files that hold its mark. Write skills so they read the same
+  from any folder, and keep `: ` out of their descriptions. `AGENTS.md` and `.agents/skills` are links.
 - `seek/live.py` keeps the page running in the background (`seek open`) and passes a scan's progress to it
   through `data/scan.json`. Until `last_scan` is set the page shows the setup steps. An open page asks
   `/api/progress` every few seconds, so keep that cheap; it reloads when `ui.mark` changes.
