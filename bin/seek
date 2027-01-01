@@ -10,4 +10,5 @@ done
 here="$(cd "$(dirname "$self")/.." && pwd -P)"
 export SEEK_HOME="${SEEK_HOME:-$here}"
 export PYTHONPATH="$here${PYTHONPATH:+:$PYTHONPATH}"
-exec "${SEEK_PYTHON:-python3}" -m seek "$@"
+# Not `-m seek`: that would load modules from whatever folder this is run in before its own.
+exec "${SEEK_PYTHON:-python3}" -c 'import sys; del sys.path[0]; from seek.cli import main; sys.exit(main())' "$@"

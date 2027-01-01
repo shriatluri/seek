@@ -26,5 +26,14 @@ class Launcher(unittest.TestCase):
         self.assertEqual((done.returncode, done.stderr), (0, ""))
         self.assertIn("seek 0", done.stdout)
 
+    def test_it_never_loads_code_from_the_folder_it_is_run_in(self):
+        for trap in ("json.py", "seek/__init__.py"):
+            path = self.folder / trap
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("raise SystemExit('wrong code')")
+        done = version(COMMAND, self.folder)
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+
+
 if __name__ == "__main__":
     unittest.main()
