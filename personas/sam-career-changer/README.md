@@ -55,6 +55,7 @@ This is the thinnest list of the four: startup boards carry far more engineering
 
   ```sh
   SEEK_PROFILE="$PWD/personas/sam-career-changer/profile.json" SEEK_DATA=/tmp/seek-sam bin/seek scan
+  SEEK_PROFILE="$PWD/personas/sam-career-changer/profile.json" SEEK_DATA=/tmp/seek-sam bin/seek open
   ```
 
 - Is this you? Tell your agent "set up seek for me" and give it your own resume. [profile.json](profile.json) shows

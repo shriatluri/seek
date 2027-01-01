@@ -59,7 +59,7 @@ cp profile.example.json profile.json     # then replace every line with your own
 bin/seek doctor                          # checks Python, the profile, network, mail port, keys
 bin/seek scan                            # two to three minutes the first time; `bin/seek open` shows matches as they come
 bin/seek jobs                            # the shortlist by company, best first
-bin/seek reach ID                        # one posting: people, addresses, drafts
+bin/seek reach ID                        # one posting, by its id in that list: people, addresses, drafts
 ```
 
 `reach` also takes a posting URL (Greenhouse, Lever, Ashby, Workable, ycombinator.com,

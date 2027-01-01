@@ -55,6 +55,7 @@ Big companies hire new grads through their own sites, and seek does not read tho
 
   ```sh
   SEEK_PROFILE="$PWD/personas/maya-new-grad-engineer/profile.json" SEEK_DATA=/tmp/seek-maya bin/seek scan
+  SEEK_PROFILE="$PWD/personas/maya-new-grad-engineer/profile.json" SEEK_DATA=/tmp/seek-maya bin/seek open
   ```
 
 - Is this you? Tell your agent "set up seek for me" and give it your own resume. [profile.json](profile.json) shows

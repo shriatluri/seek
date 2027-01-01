@@ -55,6 +55,7 @@ seek reads what a posting says. It cannot see your portfolio or judge the produc
 
   ```sh
   SEEK_PROFILE="$PWD/personas/andre-product-designer/profile.json" SEEK_DATA=/tmp/seek-andre bin/seek scan
+  SEEK_PROFILE="$PWD/personas/andre-product-designer/profile.json" SEEK_DATA=/tmp/seek-andre bin/seek open
   ```
 
 - Is this you? Tell your agent "set up seek for me" and give it your own resume. [profile.json](profile.json) shows

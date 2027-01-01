@@ -55,6 +55,7 @@ Revenue is often not public for a seed company. seek says unknown in that case; 
 
   ```sh
   SEEK_PROFILE="$PWD/personas/nina-growth-marketer/profile.json" SEEK_DATA=/tmp/seek-nina bin/seek scan
+  SEEK_PROFILE="$PWD/personas/nina-growth-marketer/profile.json" SEEK_DATA=/tmp/seek-nina bin/seek open
   ```
 
 - Is this you? Tell your agent "set up seek for me" and give it your own resume. [profile.json](profile.json) shows
