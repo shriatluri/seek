@@ -86,5 +86,20 @@ class Progress(Folder):
         self.assertIsNone(live.scanning())
 
 
+class SetupState(Folder):
+    def test_the_way_in_shows_until_a_first_scan_has_finished(self):
+        conn = db.connect()
+        state = ui.state(conn)
+        self.assertEqual(len(state["setup"]["lacks"]), 5)
+        before = ui.mark(conn)
+        with open(os.environ["SEEK_PROFILE"], "w", encoding="utf-8") as out:
+            json.dump(support.PROFILE, out)
+        self.assertNotEqual(ui.mark(conn), before)
+        self.assertEqual(ui.state(conn)["setup"]["lacks"], [])
+        self.assertEqual(ui.mark(conn), ui.mark(conn))
+        db.kv_set(conn, "last_scan", "2027-01-01T00:00:00Z")
+        self.assertIsNone(ui.state(conn)["setup"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -31,7 +31,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from contextlib import closing
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import config, db, gmail, live, outreach as outreach_mod, profile as profile_mod, profile_doc
+from . import config, db, gmail, install, live, outreach as outreach_mod, profile as profile_mod, profile_doc
 from . import picks, report, sending, track
 from .util import age_label, days_since, now_iso, today
 
@@ -152,6 +152,9 @@ def state(conn: sqlite3.Connection, profile: Optional[Dict[str, Any]] = None, ra
         "last_scan": db.kv_get(conn, "last_scan"),
         "scan": live.scanning(),
         "mark": mark(conn),
+        # Until a first scan has finished the page shows the way there instead of an empty dashboard.
+        "setup": None if db.kv_get(conn, "last_scan") else {
+            "say": install.START_PROMPT, "lacks": install.profile_lacks(raw_profile)},
         "min_score": floor,
         "statuses": list(db.JOB_STATUSES),
         "channels": list(track.CHANNELS),
