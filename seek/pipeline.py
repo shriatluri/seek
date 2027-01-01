@@ -183,7 +183,11 @@ def scan(conn: sqlite3.Connection, profile: Dict[str, Any], sources: Iterable[st
         try:
             if source == "yc":
                 say(f"YC: reading up to {yc_limit or 'all'} hiring companies")
-                raw = yc.scan(profile, limit=yc_limit, progress=lambda done, total: say(f"  YC {done}/{total} companies"))
+                raw = []
+                for done, total, jobs in yc.read(profile, limit=yc_limit):
+                    raw += jobs
+                    if done % 25 == 0:
+                        say(f"  YC {done}/{total} companies")
                 stats = ingest(conn, raw, profile)
                 stats["closed"] = mark_closed(conn, "yc:", [j["uid"] for j in raw], {j["company_name"] for j in raw})
             elif source == "hn":
