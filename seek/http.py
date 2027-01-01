@@ -155,12 +155,30 @@ class _SecureHandler(urllib.request.HTTPSHandler):
 _opener = urllib.request.build_opener(_Handler, _SecureHandler)
 
 
-def _cache_file(key: str):
-    return config.cache_dir() / (hashlib.sha1(key.encode("utf-8")).hexdigest() + ".json")
+DAY = 86400
+LONGEST = 30 * DAY      # the longest any caller reuses an answer: a paid lookup's
+
+
+def _cache_file(key: str, ttl: float):
+    """Pages reused for a day at most are named apart, so that tidy_cache can tell them from answers worth keeping."""
+    return config.cache_dir() / (hashlib.sha1(key.encode("utf-8")).hexdigest() + (".day.json" if ttl <= DAY else ".json"))
+
+
+def tidy_cache() -> int:
+    """Delete saved pages that are too old for anything to reuse. Returns how many."""
+    gone = 0
+    for path in config.cache_dir().glob("*.json"):
+        try:
+            if time.time() - path.stat().st_mtime > (DAY if path.name.endswith(".day.json") else LONGEST):
+                path.unlink()
+                gone += 1
+        except OSError:
+            pass        # another seek deleted it first
+    return gone
 
 
 def _cache_get(key: str, ttl: float) -> Optional[Response]:
-    path = _cache_file(key)
+    path = _cache_file(key, ttl)
     try:
         if time.time() - path.stat().st_mtime > ttl:
             return None
@@ -170,9 +188,9 @@ def _cache_get(key: str, ttl: float) -> Optional[Response]:
         return None
 
 
-def _cache_put(key: str, resp: Response) -> None:
+def _cache_put(key: str, resp: Response, ttl: float) -> None:
     try:
-        _cache_file(key).write_text(
+        _cache_file(key, ttl).write_text(
             json.dumps({"status": resp.status, "text": resp.text, "url": resp.url, "headers": resp.headers}),
             encoding="utf-8",
         )
@@ -254,7 +272,7 @@ def fetch(
                 continue
             raise NetError(f"{method} {host}: {err}") from err
         if cache_ttl > 0 and resp.ok:
-            _cache_put(cache_key, resp)
+            _cache_put(cache_key, resp, cache_ttl)
         return resp
     raise NetError(f"{method} {host}: {last_error}")
 

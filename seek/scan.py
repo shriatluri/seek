@@ -385,4 +385,5 @@ def scan(conn: sqlite3.Connection, profile: Dict[str, Any], sources: Iterable[st
         pipeline.rescore(conn, profile)
     db.kv_set(conn, "last_scan", now_iso())
     conn.commit()
+    http.tidy_cache()
     return results
