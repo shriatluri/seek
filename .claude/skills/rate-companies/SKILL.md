@@ -23,8 +23,8 @@ momentum and upside. The score comes from stored facts. You find facts; you neve
      {"metric": "valuation", "value": 1300000000, "text": "The Series B valued Larkfield at $1.3 billion",
       "url": "https://...", "date": "2026-11-11", "kind": "reported"},
      {"metric": "round", "value": 100000000, "stage": "series b", "text": "Raised $100 million ...", "...": "..."},
-     {"metric": "investor", "value": "General Catalyst", "led": true, "text": "General Catalyst led ...", "...": "..."},
-     {"metric": "founder", "value": "exit", "text": "The CEO sold his last company to New Relic", "...": "..."}
+     {"metric": "investor", "value": "Example Capital", "led": true, "text": "Example Capital led ...", "...": "..."},
+     {"metric": "founder", "value": "exit", "text": "The CEO sold their last company", "...": "..."}
    ]}
    ```
 
