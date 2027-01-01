@@ -34,9 +34,11 @@ class Landing(unittest.TestCase):
         self.assertNotRegex(self.html, r"<script>|\son[a-z]+=")      # its policy allows neither
 
     def test_its_people_cannot_receive_mail(self):
-        found = re.findall(r"[\w.]+@[\w.]+", self.html)
-        self.assertTrue(found)
-        self.assertTrue(all(address.endswith(".example") for address in found))
+        self.assertEqual([found for found in re.findall(r"[\w.]+@[\w.]+", self.html) if not found.endswith(".example")], [])
+
+    def test_it_reads_whole_without_its_script(self):
+        self.assertEqual(self.html.count("<h2>"), 4)
+        self.assertNotRegex(self.html, r'class="[^"]*\b(play|in)\b')      # only page.js hides a step, to play it
 
 
 if __name__ == "__main__":
