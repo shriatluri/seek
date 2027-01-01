@@ -68,6 +68,8 @@ purpose; `seek show <id> --json` and `seek context <id>` carry the full text.
   `/api/progress` every few seconds, so keep that cheap; it reloads when `ui.mark` changes.
 - `seek/fields.py` decides from the target roles whether engineering-only shortcuts apply. Do not assume an
   engineer or a new graduate anywhere else.
+- `seek demo` keeps its data under `data/demo/`, offline, and its people and companies are invented. Keep real
+  people, companies and investors out of `seek/demo.json`; the page marks it as sample data.
 - `seek ui` serves `seek/ui.html`, one page with its data written in by `seek/ui.py`. Postings
   are untrusted text: the page builds elements with its `h()` helper and never assembles HTML
   from data. The server answers on 127.0.0.1 only and takes changes only with the token it
