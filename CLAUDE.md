@@ -5,12 +5,13 @@ work address with an honest confidence label, and a first-touch draft. Mail goes
 when the operator presses Send on one draft in the local page.
 
 Everything runs through one CLI, `bin/seek` (Python 3.9+, standard library only, no install).
-State is one SQLite file at `data/seek.db`. Run `bin/seek doctor` first in a new checkout.
+State is one SQLite file at `data/seek.db`. Run `bin/seek setup` first in a new checkout.
 
 ## Operating it (for an agent doing the job search)
 
 Use the skills in `.claude/skills/`:
 
+- `setup`: first-time setup, from an empty checkout to the first matches.
 - `build-profile`: fill or update `profile.json` from a resume, a LinkedIn export and a conversation.
 - `find-jobs`: scan sources, triage the shortlist, write the digest.
 - `reach`: one posting in; recruiter, hiring manager or founder, address and draft out.
