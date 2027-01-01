@@ -69,7 +69,8 @@ cannot answer. Keep it a conversation, not a form:
 
 From the record and their answers, write and merge:
 
-- `targets`: `roles` (title phrases to match, lower case), `levels` (`new_grad`, `intern`),
+- `targets`: `roles` (title phrases to match, lower case), `levels` (`intern`, `new_grad`, `experienced`),
+  `years` (whole years of experience, with `experienced`),
   `locations`, `remote_ok`, `us_only`, `interests` (words that would appear in a company's
   description), `skills`, `stages` (funding stages they want, as the boards spell them: `seed`,
   `series a`, `series b`), `max_team_size`, `min_score`, `companies` (companies they named as

@@ -15,7 +15,8 @@ LinkedIn export and a conversation:
 
 The other half is what the tool acts on, and is derived from the first with the person's say:
 
-    targets       roles, levels, locations, remote_ok, us_only, interests, skills, stages, max_team_size, min_score,
+    targets       roles, levels (intern, new_grad, experienced), years (of experience, for experienced),
+                  locations, remote_ok, us_only, interests, skills, stages, max_team_size, min_score,
                   companies: [..]              companies they named as ones they want
                   investor_tiers: {name: tier} their own ranking of an investor, S A B C or F
     exclude       title, companies, keywords     hard filters
@@ -36,7 +37,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from . import config, investors
 from .util import now_iso, today
 
-LEVELS = ("new_grad", "intern")
+LEVELS = ("intern", "new_grad", "experienced")
 EXPERIENCE_KINDS = ("internship", "full_time", "part_time", "founder", "research", "contract", "other")
 SKILL_GROUPS = ("languages", "frameworks", "infrastructure", "ml", "tools")
 APPEND_KEYS = ("answers", "sources")            # merge adds to these lists instead of replacing them
@@ -151,7 +152,7 @@ def validate(profile: Dict[str, Any]) -> List[str]:
     if tiers is not None and not (isinstance(tiers, dict) and all(
             isinstance(k, str) and str(v).upper() in investors.TIERS for k, v in tiers.items())):
         problems.append(f"targets.investor_tiers must map investor names to one of {list(investors.TIERS)}")
-    for key in ("min_score", "max_team_size"):
+    for key in ("min_score", "max_team_size", "years"):
         if key in targets and not isinstance(targets[key], int):
             problems.append(f"targets.{key} must be a whole number")
     for section, needs in (("education", ("school",)), ("experience", ("company", "title")), ("projects", ("name",))):
@@ -258,7 +259,7 @@ def check(profile: Dict[str, Any]) -> Dict[str, Any]:
     if not targets.get("roles"):
         found.append(_finding("targets", "missing", "no target roles", "Which job titles should I look for?"))
     if not targets.get("levels"):
-        found.append(_finding("targets", "missing", "no level", "New-grad roles, internships, or both?"))
+        found.append(_finding("targets", "missing", "no level", "Internships, new-grad roles, or roles for people with experience? If experience, how many years do you have?"))
     if not targets.get("locations"):
         found.append(_finding("targets", "missing", "no locations", "Which cities, and is remote acceptable?"))
     if not targets.get("interests"):

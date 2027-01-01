@@ -6,7 +6,7 @@ address they want candidates to use. Each top-level comment is treated as one po
 from __future__ import annotations
 
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterable, List, Optional
 
 from .. import http
 from ..emails.dns import WEBMAIL
@@ -112,7 +112,7 @@ def contact_from_email(email: str, source: str) -> Dict[str, Any]:
                    email_source=source, title="Contact named on the posting", first_name=first, last_name="")
 
 
-def parse_comment(hit: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+def parse_comment(hit: Dict[str, Any], wanted: Iterable[str] = ()) -> Optional[Dict[str, Any]]:
     raw = hit.get("comment_text") or ""
     text = strip_html(raw)
     if len(text) < 40:
@@ -126,7 +126,8 @@ def parse_comment(hit: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     company = _clean_company(segments[0] if segments else first_line)
     if not company or _ROLE.search(company):
         return None
-    roles = [s for s in segments[1:] if _ROLE.search(s) and len(s) < 140]
+    roles = [s for s in segments[1:] if len(s) < 140 and any(role.lower() in s.lower() for role in wanted)]
+    roles += [s for s in segments[1:] if _ROLE.search(s) and len(s) < 140 and s not in roles]
     title = roles[0] if roles else "Engineering roles (see post)"
     locations = [s for s in segments[1:] if _LOCATION.search(s) and s not in roles and len(s) < 80]
     location = ", ".join(locations[:2]) or None
@@ -173,8 +174,10 @@ def _clean_company(segment: str) -> str:
     return value
 
 
-def scan(story_id: Optional[int] = None) -> List[Dict[str, Any]]:
-    """Every parseable top-level posting in the newest 'Who is hiring?' thread (or the one given)."""
+def scan(story_id: Optional[int] = None, wanted: Iterable[str] = ()) -> List[Dict[str, Any]]:
+    """Every parseable top-level posting in the newest 'Who is hiring?' thread (or the one given).
+
+    `wanted` are target roles outside engineering, which a first line names in words this module does not know."""
     if story_id is None:
         thread = latest_thread()
         if not thread:
@@ -182,7 +185,7 @@ def scan(story_id: Optional[int] = None) -> List[Dict[str, Any]]:
         story_id = thread["id"]
     jobs = []
     for hit in thread_comments(story_id):
-        job = parse_comment(hit)
+        job = parse_comment(hit, wanted)
         if job:
             jobs.append(job)
     return jobs

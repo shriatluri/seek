@@ -10,7 +10,7 @@ from typing import Any, Dict, List, Optional
 
 from . import __version__, company as company_mod
 from . import config, db, facts as facts_mod, gmail, http, outreach, pipeline, profile as profile_mod, profile_doc
-from . import picks, quality, report, track, ui
+from . import demo, install as install_mod, live, picks, quality, report, track, ui
 from .emails import dns, smtp, waterfall
 from .people import PERSON_ROLE_HELP, classify_title, finder, rank_for_job
 from .sources import ats, vc
@@ -91,7 +91,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         ready = bool(prof.get("name")) and bool((prof.get("pitch") or {}).get("proof"))
         check("profile", ready, f"{path}" + ("" if ready else " (fill in name and pitch.proof)"))
     else:
-        check("profile", False, f"{path} missing. Copy profile.example.json to profile.json and edit it.")
+        check("profile", False, f"{path} missing. Ask your agent to \"set up seek\", or see: seek setup")
     try:
         online = bool(dns.mx_hosts("google.com"))
         check("network", online, "DNS-over-HTTPS reachable" if online else "DNS lookup returned nothing")
@@ -131,6 +131,40 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     return 0 if not failed else 1
 
 
+def cmd_install(args: argparse.Namespace) -> int:
+    if args.list:
+        found = install_mod.status()
+        _out(args, found, "\n".join(f"{'-' if not a['found'] else 'added' if a['installed'] else 'found':<6} {a['key']:<12} "
+                                    f"{a['agent']:<38} {a['dir']}" for a in found))
+        return 0
+    try:
+        if args.remove:
+            if not args.agents and not args.dir:
+                live.stop()
+            result = install_mod.remove(args.agents, args.dir)
+            lines = [f"Removed {n} skills from {where}" for where, n in result["removed"].items()] or ["No seek skills found."]
+            lines.append(f"Your profile and data are untouched in {result['home']}")
+            _out(args, result, "\n".join(lines))
+            return 0
+        result = install_mod.install(args.agents, args.dir)
+    except (ValueError, OSError) as err:
+        raise SystemExit(f"Not installed: {err}")
+    by_hand = sys.stdout.isatty() and not args.json and not args.no_start
+    _out(args, result, install_mod.install_text(result, by_hand))
+    return install_mod.carry_on(result) if by_hand else 0
+
+
+def cmd_setup(args: argparse.Namespace) -> int:
+    conn = db.connect()
+    install_mod.first_seed(conn)
+    steps = install_mod.setup_steps(conn)
+    left = next((s for s in steps if not s["done"]), None)
+    lines = [f"{'done' if s['done'] else 'to do':<6} {s['step']:<8} {s['detail']}" for s in steps]
+    lines += ["", f"Next: {left['step']}, with {left['how']}" if left else "seek is set up. See your page with: seek open"]
+    _out(args, {"steps": steps, "next": left}, "\n".join(lines))
+    return 0
+
+
 def cmd_profile(args: argparse.Namespace) -> int:
     action, rest = args.action, args.values
     if action == "show":
@@ -138,7 +172,7 @@ def cmd_profile(args: argparse.Namespace) -> int:
         _out(args, prof, f"{config.profile_path()}\n\n" + json.dumps(prof, indent=2, ensure_ascii=False))
         return 0
     if action == "check":
-        report_ = profile_doc.check(profile_mod.load())
+        report_ = profile_doc.check(profile_doc.read_raw())
         _out(args, report_, profile_doc.check_text(report_))
         return 0
     if action == "summary":
@@ -182,7 +216,7 @@ def cmd_profile(args: argparse.Namespace) -> int:
     rescored = None
     if profile_doc.changed_scoring(before, after) and not args.no_rescore:
         rescored = pipeline.rescore(db.connect(), profile_mod.load())
-    report_ = profile_doc.check(profile_mod.load())
+    report_ = profile_doc.check(profile_doc.read_raw())
     lines = [f"Saved {path}. The previous version is in {profile_doc.history_dir()}."]
     if rescored is not None:
         lines.append(f"Targets or exclusions changed: re-scored stored postings ({rescored} changed).")
@@ -195,7 +229,16 @@ def cmd_scan(args: argparse.Namespace) -> int:
     conn = db.connect()
     prof = profile_mod.load()
     sources = [s.strip() for s in args.sources.split(",") if s.strip()]
-    results = pipeline.scan(conn, prof, sources, yc_limit=args.yc_limit, max_age_days=args.max_age, log=_log(args))
+    say, progress = _log(args), live.ScanProgress(sources)
+
+    def log(message: str) -> None:
+        say(message)
+        progress.note(message)
+
+    try:
+        results = pipeline.scan(conn, prof, progress, yc_limit=args.yc_limit, max_age_days=args.max_age, log=log)
+    finally:
+        progress.finish()
     floor = int((prof.get("targets") or {}).get("min_score") or 55)
     new_ids = [i for stats in results.values() for i in stats.get("new_ids", [])]
     fresh = [j for j in report.list_jobs(conn, min_score=floor, limit=500) if j["id"] in set(new_ids)]
@@ -597,14 +640,8 @@ def cmd_boards(args: argparse.Namespace) -> int:
         _out(args, found, "\n".join(lines) if lines else "No boards watched. Add some with: seek boards seed")
         return 0
     if args.action == "seed":
-        seed = json.loads((config.PACKAGE_DIR / "boards_seed.json").read_text(encoding="utf-8"))
-        added = 0
-        for row in seed:
-            cur = conn.execute("INSERT OR IGNORE INTO boards (ats, token, company_name, domain, origin) "
-                               "VALUES (?, ?, ?, ?, 'seed')", (row["ats"], row["token"], row["company"], row.get("domain")))
-            added += cur.rowcount
-        conn.commit()
-        _out(args, {"added": added, "total": len(seed)}, f"Added {added} board(s) from the starter list of {len(seed)}.")
+        done = install_mod.seed(conn, "boards")
+        _out(args, done, f"Added {done['added']} board(s) from the starter list of {done['total']}.")
         return 0
     if not args.name:
         raise SystemExit(f"usage: seek boards {args.action} <company>")
@@ -654,15 +691,9 @@ def cmd_vcs(args: argparse.Namespace) -> int:
         _out(args, found, "\n".join(lines) if lines else "No VC boards watched. Add the starter list with: seek vcs seed")
         return 0
     if args.action == "seed":
-        seed = json.loads((config.PACKAGE_DIR / "vc_seed.json").read_text(encoding="utf-8"))
-        added = 0
-        for row in seed:
-            cur = conn.execute("INSERT OR IGNORE INTO vc_boards (platform, host, board_id, name) VALUES (?, ?, ?, ?)",
-                               (row["platform"], row["host"], row["board_id"], row["name"]))
-            added += cur.rowcount
-        conn.commit()
-        _out(args, {"added": added, "total": len(seed)},
-             f"Added {added} VC board(s) from the starter list of {len(seed)}. They are read on the next scan.")
+        done = install_mod.seed(conn, "vc_boards")
+        _out(args, done, f"Added {done['added']} VC board(s) from the starter list of {done['total']}. "
+                         "They are read on the next scan.")
         return 0
     if not args.name:
         raise SystemExit(f"usage: seek vcs {args.action} <board host or name>")
@@ -721,6 +752,34 @@ def cmd_ui(args: argparse.Namespace) -> int:
     return ui.serve(port=args.port, open_browser=not args.no_open)
 
 
+def cmd_open(args: argparse.Namespace) -> int:
+    if getattr(args, "stop", False):
+        stopped = live.stop()
+        _out(args, {"stopped": stopped}, "The page is stopped." if stopped else "The page was not running.")
+        return 0
+    install_mod.first_seed(db.connect())
+    try:
+        result = live.open_page(always=sys.stdout.isatty())
+    except OSError as err:
+        raise SystemExit(f"Could not open the page: {err}")
+    _out(args, result, live.open_text(result))
+    return 0
+
+
+def cmd_demo(args: argparse.Namespace) -> int:
+    if args.stop:
+        print(f"Stopped {demo.stop()} demo page(s).")
+        return 0
+    known = demo.people()
+    if args.who not in known:
+        print("See seek at work with an invented person and invented companies. Nothing real is read, stored or sent.\n")
+        print("\n".join(f"  seek demo {key:<7} {line}" for key, line in known.items()))
+        print("\n--step waits for Enter before each scene. Stop the page with: seek demo --stop")
+        return 0 if args.who is None else 2
+    demo.play(args.who, step=args.step)
+    return 0
+
+
 # --- parser ------------------------------------------------------------------
 
 def build_parser() -> argparse.ArgumentParser:
@@ -740,6 +799,20 @@ def build_parser() -> argparse.ArgumentParser:
         return cmd
 
     add("doctor", cmd_doctor, "check the setup: profile, network, mail port and provider keys")
+    cmd = add("install", cmd_install, "add seek's skills to the coding agents on this machine, or take them out")
+    cmd.add_argument("agents", nargs="*", metavar="agent",
+                     help="which ones (default: every agent found): " + ", ".join(install_mod.BY_KEY))
+    cmd.add_argument("--dir", metavar="FOLDER", help="a skills folder of any other agent")
+    cmd.add_argument("--list", action="store_true", help="show the agents seek knows and which have it")
+    cmd.add_argument("--remove", action="store_true", help="take the skills and the command out; keeps your data")
+    cmd.add_argument("--no-start", action="store_true", help="do not open the page or offer to start an agent")
+    cmd = add("open", cmd_open, "open your page in the browser; the same as `seek` on its own")
+    cmd.add_argument("--stop", action="store_true", help="stop the page's server, which otherwise keeps running")
+    cmd = add("demo", cmd_demo, "watch seek work for an invented person: setup, matches, a first draft")
+    cmd.add_argument("who", nargs="?", help="which person; leave out to list them")
+    cmd.add_argument("--step", action="store_true", help="wait for Enter before each scene")
+    cmd.add_argument("--stop", action="store_true", help="stop the demo's page")
+    add("setup", cmd_setup, "watch the starter sources, then show what is left to set up")
     cmd = add("profile", cmd_profile, "show the profile, check what it is missing, or change it")
     cmd.add_argument("action", nargs="?", default="show",
                      choices=("show", "check", "summary", "merge", "set", "answer", "init"),
@@ -887,8 +960,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     if not getattr(args, "func", None):
-        parser.print_help()
-        return 2
+        if sys.stdout.isatty():
+            args.func = cmd_open        # `seek` on its own, typed by a person
+        else:
+            parser.print_help()
+            return 2
     config.load_env()
     try:
         return int(args.func(args) or 0)

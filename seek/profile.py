@@ -9,7 +9,7 @@ import json
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import config, quality
+from . import config, fields, quality
 from .util import company_key, days_since
 
 STILL_LISTED_DAYS = 14   # a posting its source showed this recently counts as open
@@ -62,7 +62,11 @@ _NEW_GRAD = re.compile(
 _INTERN = re.compile(r"(?i)\b(intern|interns|internship|co-?op|apprentice\w*|working student)\b")
 _ABROAD = re.compile(
     r"(?i)\b(india|canada|europe|emea|apac|latam|uk|united kingdom|london|berlin|germany|france|paris|"
-    r"amsterdam|netherlands|spain|portugal|poland|ireland|dublin|israel|tel aviv|singapore|japan|tokyo|"
+    r"amsterdam|netherlands|munich|hamburg|barcelona|madrid|lisbon|milan|italy|vienna|austria|prague|warsaw|krakow|"
+    r"copenhagen|denmark|oslo|norway|helsinki|finland|bucharest|romania|tallinn|estonia|istanbul|turkey|taipei|taiwan|"
+    r"shanghai|beijing|shenzhen|hong kong|bangkok|thailand|vietnam|jakarta|indonesia|manila|philippines|mumbai|delhi|"
+    r"pune|chennai|gurgaon|gurugram|noida|buenos aires|argentina|bogota|colombia|chile|lagos|nigeria|nairobi|kenya|"
+    r"spain|portugal|poland|ireland|dublin|israel|tel aviv|singapore|japan|tokyo|"
     r"australia|sydney|brazil|mexico|toronto|vancouver|montreal|bangalore|bengaluru|hyderabad|cet|gmt|"
     r"switzerland|zurich|sweden|stockholm|china|korea|seoul|dubai|uae|africa|asia)\b")
 _HOME = re.compile(
@@ -86,6 +90,8 @@ def load(path: Optional[str] = None) -> Dict[str, Any]:
             merged[key].update(value)
         else:
             merged[key] = value
+    if (data.get("exclude") or {}).get("title") is None:
+        merged["exclude"]["title"] = fields.default_title_exclusions(merged, merged["exclude"]["title"])
     return merged
 
 
@@ -142,8 +148,9 @@ def score_job(job: Dict[str, Any], profile: Dict[str, Any]) -> Tuple[int, List[s
 
     if company_key(company) in {company_key(c) for c in exclude.get("companies", [])}:
         return 0, ["company is on the exclude list"]
+    strong = next((r for r in targets.get("roles", []) if _word_in(r, title_l)), None)
     for word in exclude.get("title", []):
-        if _word_in(word, title_l):
+        if _word_in(word, title_l) and not (strong and _word_in(word, strong.lower())):   # "product manager" was asked for
             return 0, [f"title contains '{word}'"]
     blob = " ".join([title_l, description.lower(), (job.get("one_liner") or "").lower(),
                      " ".join(job.get("tags") or []).lower()])
@@ -153,11 +160,12 @@ def score_job(job: Dict[str, Any], profile: Dict[str, Any]) -> Tuple[int, List[s
 
     # Role
     score = 0
-    strong = next((r for r in targets.get("roles", []) if _word_in(r, title_l)), None)
-    if strong and not _OFF_DISCIPLINE.search(title):
+    engineering = fields.wants_engineering(profile)
+    asked_for = bool(strong) and (strong in fields.other_roles(profile) or not _OFF_DISCIPLINE.search(title))
+    if asked_for:
         score += 10
         reasons.append(f"role: {strong}")
-    elif _ENGINEERISH.search(title) and not _OFF_DISCIPLINE.search(title):
+    elif engineering and _ENGINEERISH.search(title) and not _OFF_DISCIPLINE.search(title):
         score += 5
         reasons.append("role: engineering, not a listed title")
     else:
@@ -181,11 +189,19 @@ def score_job(job: Dict[str, Any], profile: Dict[str, Any]) -> Tuple[int, List[s
         if years is None:
             years = min_years_required(description)
         if years is None:
-            score += 4
+            score += 8 if "experienced" in levels else 4
             reasons.append("level: not stated")
         elif years == 0:
             score += 10
             reasons.append("level: no experience required")
+        elif "experienced" in levels:
+            have = targets.get("years")
+            if not isinstance(have, int) or years <= have + 1:
+                score += 12 if isinstance(have, int) and years >= have - 3 else 8
+                reasons.append(f"level: asks {years}+ years" + (f", you have {have}" if isinstance(have, int) else ""))
+            else:
+                score -= 30
+                reasons.append(f"level: asks {years}+ years, you have {have}")
         elif years <= 2:
             # The profile's levels are new grad and intern: no full-time years. Startups hire
             # new grads into roles that ask for one or two; three or more is a different hire.

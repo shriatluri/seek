@@ -6,7 +6,7 @@ import sqlite3
 from typing import Any, Callable, Dict, Iterable, List, Optional
 
 from . import company as company_mod
-from . import config, db, facts, http, outreach, quality, report
+from . import config, db, facts, fields, http, outreach, quality, report
 from .emails import waterfall
 from .people import finder, pick_targets, rank_for_job
 from .profile import dedup_key, score_job
@@ -15,7 +15,8 @@ from .util import company_key, domain_of, now_iso
 
 Log = Optional[Callable[[str], None]]
 STORE_MIN = 40         # low on purpose: a fitting role at a company nobody has looked up yet must still be stored
-ALL_SOURCES = ("yc", "hn", "simplify", "vc", "boards")  # vc before boards: it adds boards to read
+# Quick ones first, so a first scan has something to show early. vc before boards: it adds boards to read.
+ALL_SOURCES = ("simplify", "hn", "yc", "vc", "boards")
 VC_HYDRATE_CAP = 120    # postings per VC scan whose description is fetched from the company's board
 AUTO_WATCH_MAX = 25     # company boards one VC scan may add to the watchlist
 AUTO_WATCH_TOTAL = 300  # and the most it may ever hold there (SEEK_AUTO_WATCH_TOTAL)
@@ -188,7 +189,7 @@ def scan(conn: sqlite3.Connection, profile: Dict[str, Any], sources: Iterable[st
             elif source == "hn":
                 thread = hn.latest_thread()
                 say(f"HN: {thread['title'] if thread else 'no thread found'}")
-                raw = hn.scan(thread["id"]) if thread else []
+                raw = hn.scan(thread["id"], fields.other_roles(profile)) if thread else []
                 stats = ingest(conn, raw, profile)
             elif source == "simplify":
                 raw = []
@@ -285,7 +286,9 @@ def auto_watch(conn: sqlite3.Connection, profile: Dict[str, Any], limit: int = A
 
 def _scan_boards(conn: sqlite3.Connection, profile: Dict[str, Any], say: Callable[[str], None]) -> Dict[str, Any]:
     total: Dict[str, Any] = {"seen": 0, "kept": 0, "new": 0, "new_ids": [], "closed": 0, "failed": []}
-    boards = db.rows(conn, "SELECT * FROM boards WHERE enabled = 1 ORDER BY company_name")
+    # Longest unread first, so a scan that gets stopped leaves different boards for the next one.
+    boards = db.rows(conn, "SELECT * FROM boards WHERE enabled = 1 "
+                           "ORDER BY last_scan IS NOT NULL, last_scan, company_name")
     for board in boards:
         try:
             raw = ats.list_jobs(board["ats"], board["token"], board["company_name"])

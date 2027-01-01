@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import time
 from typing import Any, Dict, Iterable, List, Optional
 
 from . import config
@@ -188,7 +189,14 @@ EMAIL_STATUS_RANK = {"verified": 5, "published": 4, "accept_all": 3, "guess": 2,
 def connect(path: Optional[str] = None) -> sqlite3.Connection:
     conn = sqlite3.connect(str(path or config.db_path()), timeout=30)
     conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL")
+    for attempt in range(40):       # SQLite does not wait its turn for this one, so two first openings can collide
+        try:
+            conn.execute("PRAGMA journal_mode=WAL")
+            break
+        except sqlite3.OperationalError as err:
+            if "locked" not in str(err) or attempt == 39:
+                raise
+            time.sleep(0.05)
     conn.execute("PRAGMA foreign_keys=ON")
     conn.executescript(SCHEMA)
     _migrate(conn)
@@ -212,7 +220,11 @@ def _migrate(conn: sqlite3.Connection) -> None:
     for table, column, declaration in _ADDED_COLUMNS:
         have = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
         if column not in have:
-            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {declaration}")
+            try:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {declaration}")
+            except sqlite3.OperationalError as err:     # another process opened the new database first
+                if "duplicate column" not in str(err):
+                    raise
     conn.commit()
 
 

@@ -1,6 +1,7 @@
 # seek
 
-A job-search toolkit for one person looking for startup roles. It finds postings that fit
+A job-search toolkit for one person looking for startup roles: engineering, design, marketing, sales,
+operations, customer success, at any level of experience. It finds postings that fit
 your profile, the people behind each one, a work address with a label saying how sure it
 is, and a first-touch draft. Nothing goes out unless you press Send on that one message.
 
@@ -10,11 +11,45 @@ built to be driven by you or by a coding agent. Everything works without API key
 ## Start
 
 ```sh
+curl -fsSL https://raw.githubusercontent.com/shriatluri/seek/main/install.sh | sh
+```
+
+1. **It installs and opens your page.** Press Enter and your coding agent starts on the rest.
+2. **Tell your agent about you.** It reads your resume and asks what you want. The page fills in as you talk.
+3. **Pick the jobs you like.** It reads the job boards, and the page turns into your dashboard. The first
+   matches take a minute or so, the full scan several.
+
+After that, `seek` opens the page, and you ask your agent for the rest: "find me jobs", "how good is
+this company", "who do I contact about this one".
+
+Already talking to an agent (Claude Code, Codex, Cursor, Gemini CLI or another)? Paste this instead:
+
+> Install seek and set it up for me. Run
+> `curl -fsSL https://raw.githubusercontent.com/shriatluri/seek/main/install.sh | sh`,
+> then follow the setup skill it names at the end.
+
+Want to see it first? `seek demo` plays the whole thing for an invented person: a new-grad engineer, a
+designer, a marketer or a teacher changing careers. It needs no keys and touches nothing of yours.
+
+There is no account and no sign-up: your profile and database are files on your computer, and your agent
+sees what it reads from them. The installer needs git and Python 3.9+ on macOS or Linux (WSL on Windows).
+It puts seek in `~/.seek`, links the command at `~/.local/bin/seek`, and adds seven skills named
+`seek-...` to each agent it finds. Run it again to update; your profile and data are kept.
+
+| | |
+|---|---|
+| `seek` or `seek open` | Open your page. It keeps running in the background; `seek open --stop` ends it |
+| `seek install codex` | Add the skills to one more agent. `seek install --list` shows the names |
+| `seek install --dir FOLDER` | The skills folder of any other agent that reads `SKILL.md` files |
+| `seek install --remove` | Take the skills and the command out. Your profile and data stay in `~/.seek` |
+
+### By hand
+
+```sh
 git clone https://github.com/shriatluri/seek.git && cd seek
-cp profile.example.json profile.json     # then fill it in, or let an agent do it (see below)
+bin/seek setup                           # watches the starter job boards; shows what is left to do
+cp profile.example.json profile.json     # then replace every line with your own
 bin/seek doctor                          # checks Python, the profile, network, mail port, keys
-bin/seek boards seed                     # watch a starter list of startup job boards
-bin/seek vcs seed                        # watch 70 venture firms' portfolio job boards
 bin/seek scan                            # about ten minutes the first time
 bin/seek jobs                            # the shortlist by company, best first
 bin/seek reach ID                        # one posting: people, addresses, drafts
@@ -71,7 +106,7 @@ about you. It holds a record of you (education, each role and project with its h
 skills, what you want and what rules a job out) and the working parts derived from it
 (target roles and locations, exclusions, the pitch).
 
-The intended way to fill it is the `build-profile` skill in Claude Code: give it your resume
+The intended way to fill it is the `build-profile` skill in your agent: give it your resume
 and your LinkedIn profile saved as a PDF, and it reads both, shows you what it understood,
 then asks the questions no document answers. Under it are three commands anyone can use:
 
@@ -86,11 +121,8 @@ targets or exclusions re-scores the stored postings.
 
 ## The page
 
-```sh
-bin/seek ui
-```
-
-opens one page in your browser with everything in one place:
+`seek` on its own opens one page in your browser with everything in one place. Until your first scan is
+done it shows the setup steps instead; while a scan or your agent is at work it updates by itself.
 
 - **Today**: counts for each stage, follow-ups that are due, drafts ready to send, the best new matches.
 - **Matches**: every unreviewed match by company, with search, a lowest score, and order by match,
@@ -130,7 +162,7 @@ account; the console's labels move around, but the steps are:
    own Gmail address under test users.
 3. Create an OAuth client of type **Desktop app**. Put its two values in `.env`:
    `SEEK_GOOGLE_CLIENT_ID=...` and `SEEK_GOOGLE_CLIENT_SECRET=...`
-4. Restart `seek ui`, open Outreach and press **Connect Gmail**. Google will say the app is not
+4. Run `seek open` again, open Outreach and press **Connect Gmail**. Google will say the app is not
    verified (it is yours); continue, and tick the box that allows sending.
 
 While the consent screen's publishing status is "Testing", Google ends the link after 7 days
@@ -181,6 +213,8 @@ hosts block; `seek doctor` reports which you have. Without it, pattern addresses
 
 | | |
 |---|---|
+| `seek demo [maya\|andre\|nina\|sam] [--step]` | Watch it work with invented people and companies |
+| `seek setup` | Watch the starter sources, then show what is left to set up |
 | `seek scan [--sources yc,hn,simplify,vc,boards]` | Read sources, score, store matches |
 | `seek jobs [--status new] [--since DAYS] [--company X] [--roles N] [--flat]` | List postings by company, roles under each |
 | `seek show <id>` | One posting with its people and outreach |
@@ -201,7 +235,7 @@ hosts block; `seek doctor` reports which you have. Without it, pattern addresses
 | `seek company set-domain "<company>" <domain>` | Correct a wrong email domain |
 | `seek profile check` / `merge <file>` / `set <field> <value>` | See what the profile lacks; change it |
 | `seek rescore` | Re-score after editing the profile by hand |
-| `seek ui` | The local page: pipeline, outreach, matches and profile. `--export FILE` for a snapshot |
+| `seek ui` | The same page, served from this terminal until Ctrl-C. `--export FILE` for a snapshot |
 | `seek ledger` | Paid provider calls and credits |
 
 Add `--json` to most commands for structured output. `reach` also writes `summary.md`,
@@ -215,13 +249,17 @@ accept everything. Paid calls run only after the free steps fail, stop at a dail
 (10 credits per provider unless you change it), and are listed by `seek ledger`. `--free`
 forbids them for one run.
 
-## Using it from Claude Code
+## Using it from an agent
 
-Open the checkout in Claude Code. `CLAUDE.md` gives the rules, and three skills in
-`.claude/skills/` carry the procedures:
+After `seek install` the skills work from any folder. Opening the checkout itself works too:
+`CLAUDE.md` (also `AGENTS.md`) gives the rules, and `.claude/skills/` (also `.agents/skills/`) the
+procedures. Installed copies have `seek-` in front of the name and carry the rules with them.
 
+- `setup`: first-time setup, from nothing to the first matches.
 - `build-profile`: resume, LinkedIn and a conversation in; a complete profile out.
 - `find-jobs`: scan, triage the shortlist, report.
+- `rate-companies`: look up companies little is known about and store sourced facts.
+- `live-rankings`: the agent's own picks, beside the score.
 - `reach`: one posting to people, addresses and rewritten drafts.
 - `track`: record sends, replies and status; report where things stand.
 
@@ -243,6 +281,10 @@ seek/emails/     patterns, DNS, the mail-server check, the provider waterfall
 seek/pipeline.py scan and reach
 seek/picks.py    the agent's picks, kept apart from the scores
 seek/quality.py  how good a company is; seek/facts.py holds the sourced facts it reads
+seek/install.py  adding the skills to coding agents; first-time setup
+seek/live.py     the page in the background, and a scan's progress
+seek/fields.py   what kind of work is wanted, and what that changes
+seek/demo.py     the demo; its invented people and companies are in seek/demo.json
 seek/cli.py      the commands
 ```
 

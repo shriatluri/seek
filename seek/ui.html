@@ -149,6 +149,16 @@ details.draft summary:hover { color: var(--ink); }
 .meter { height: 2px; background: var(--line-2); margin-top: 18px; } .meter > i { display: block; height: 2px; background: var(--ink); }
 .findings { list-style: none; } .findings li { padding: 12px 0; border-bottom: 1px solid var(--line); }
 
+.steps { list-style: none; margin-top: 44px; border-top: 1px solid var(--line); }
+.step { display: grid; grid-template-columns: 34px minmax(0, 1fr); padding: 26px 0; border-bottom: 1px solid var(--line); }
+.step .n { font-size: 14px; color: var(--faint); font-variant-numeric: tabular-nums; padding-top: 3px; }
+.step .n.done { color: var(--good); }
+.step .name { color: var(--ink); }
+.step.later .name { color: var(--faint); }
+.step .meter { max-width: 420px; }
+.say { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-top: 14px; }
+.say code { font-size: 15px; color: var(--ink); border: 1px solid var(--line-2); border-radius: 6px; padding: 7px 14px; }
+
 #toast { position: fixed; left: 50%; bottom: 28px; transform: translate(-50%, 6px); background: var(--ink); color: var(--bg); padding: 10px 18px; border-radius: 8px;
   font-size: 14px; max-width: min(560px, calc(100vw - 32px)); width: max-content; opacity: 0; visibility: hidden; transition: opacity 0.15s, transform 0.15s; display: flex; gap: 18px; z-index: 9; }
 #toast.show { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
@@ -303,7 +313,7 @@ async function act(action, options) {
     renew();
     toast(data.message, false, undo, why);
   } catch (err) {
-    toast(err instanceof TypeError ? "Could not reach seek. Is `seek ui` still running?" : err.message, true);
+    toast(err instanceof TypeError ? "Could not reach seek. Run `seek open` to start it again." : err.message, true);
   } finally {
     busy = false;
   }
@@ -314,13 +324,26 @@ async function refresh(quiet) {
   try {
     const data = await (await fetch("/api/state")).json();
     if (!data.ok) throw new Error(data.error);
+    const was = S.setup;
     S = data.state;
     lastRefresh = Date.now();
     renew();
-    if (!quiet) toast("Up to date.");
+    if (was && !S.setup) toast("You are set up. These are your matches.");
+    else if (!quiet) toast("Up to date.");
   } catch (err) {
-    if (!quiet) toast("Could not reach seek. Is `seek ui` still running?", true);
+    if (!quiet) toast("Could not reach seek. Run `seek open` to start it again.", true);
   }
+}
+const typing = () => !!document.activeElement && ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName);
+/* Keeps an open page current while an agent or a scan works: a small question often, the whole state only when something changed. */
+async function watch() {
+  try {
+    const data = await (await fetch("/api/progress")).json();
+    const moved = JSON.stringify(data.scan) !== JSON.stringify(S.scan);
+    if (data.ok && (data.mark !== S.mark || !data.scan !== !S.scan) && !typing() && !busy && Date.now() - lastRefresh > (S.sample ? 500 : S.scan && !S.setup ? 12000 : 2000)) await refresh(true);
+    else if (data.ok && moved) { S.scan = data.scan; if (view.kind === "tab" && view.tab === "today") render(); }
+  } catch (err) { /* stopped or restarting; the next one may answer */ }
+  setTimeout(watch, S.sample ? 1000 : S.setup || S.scan ? 3000 : 10000);
 }
 /* After any change: what was opened is asked for again, and the old copy stays up until it comes. */
 function renew() {
@@ -337,7 +360,7 @@ async function load(key) {
     const data = await (await fetch("/api/" + kind + "?id=" + id)).json();
     details.set(key, data.ok ? data : { error: data.error });
   } catch (err) {
-    details.set(key, { error: "Could not reach seek. Is `seek ui` still running?" });
+    details.set(key, { error: "Could not reach seek. Run `seek open` to start it again." });
   } finally {
     loading.delete(key);
   }
@@ -635,13 +658,49 @@ function pickRow(pick) {
     strip(a), a && a.score != null ? score(a.score, "Company quality out of 100") : null),
     h("div", { class: "roles" }, roleRow(pick.job)));
 }
+const SCAN_NAME = { simplify: "new-grad lists", hn: "Hacker News", yc: "Y Combinator companies", vc: "venture firms' boards", boards: "company boards" };
+/* "Reading venture firms' boards, 30 of 70", from the scan's own progress note. */
+function scanLine() {
+  const count = /(\d+)\/(\d+)/.exec(S.scan.note || "");
+  return S.scan.now ? "Reading " + (SCAN_NAME[S.scan.now] || S.scan.now) + (count ? ", " + num(count[1]) + " of " + num(count[2]) : "") : "Sorting what it found";
+}
+function scanShare() {
+  const count = /(\d+)\/(\d+)/.exec(S.scan.note || ""), all = (S.scan.sources || []).length || 1;
+  return Math.min(1, ((S.scan.done || []).length + (S.scan.now && count ? count[1] / count[2] : 0)) / all);
+}
+function sayBox(words) {
+  return h("div", { class: "say" }, h("code", null, words), button("Copy", () => copy(words, "Words"), "", { "data-k": "copy-words" }));
+}
+/* The first visit. The agent does the work in its own window; this fills in as it goes. */
+function tabSetup() {
+  const p = S.profile || {}, targets = p.targets || {}, lacks = S.setup.lacks, known = !lacks.length, begun = !!Object.keys(p).length;
+  const step = (n, done, later, title, ...body) => h("li", { class: "step" + (later ? " later" : "") },
+    h("div", { class: "n" + (done ? " done" : ""), "aria-label": done ? "Done" : "Step " + n }, done ? "✓" : String(n)), h("div", null, h("div", { class: "name" }, title), body));
+  const wants = (p.preferences || {}).summary || join([(targets.roles || []).slice(0, 3).join(", "), (targets.locations || []).slice(0, 3).join(", ")]);
+  const about = h("p", { class: "about" }, join([p.name, wants]));
+  const first = groupByCompany(S.matches).slice(0, 3);
+  return [h("h1", null, "Let's find you a job"), h("p", { class: "lede big" }, "Your agent does the work and asks you what it needs to know. This page fills in as it goes."),
+    h("ol", { class: "steps", style: "padding:0" },
+      step(1, known, false, "Tell your agent about you",
+        known ? about : begun ? [about, h("p", { class: "about" }, "Still to come: " + lacks.join(", ") + ".")]
+          : [h("p", { class: "about" }, "Have your resume ready. Open Claude Code, Codex, Cursor or whichever agent you use, and say:"), sayBox(S.setup.say)]),
+      step(2, false, !known && !S.scan, "It reads the job boards",
+        S.scan ? [h("p", { class: "about", role: "status" }, scanLine() + "."), h("div", { class: "meter", "aria-hidden": "true" }, h("i", { style: "width:" + Math.round(100 * scanShare()) + "%" }))]
+          : known ? [h("p", { class: "about" }, "It should start by itself. If it does not, say:"), sayBox("Run my first seek scan")]
+            : h("p", { class: "about" }, "Starts when it knows what you want. All of it takes several minutes; the first matches show up sooner.")),
+      step(3, false, !first.length, "You pick the ones you like",
+        first.length ? [h("p", { class: "about" }, many(S.matches_total, "match", "matches") + " so far. ", h("a", { to: "matches" }, "See them all")), first.map((g) => companyRow(g, 1))]
+          : h("p", { class: "about" }, "Your best matches appear here, each with why it fits.")))];
+}
 function tabToday() {
+  if (S.setup) return tabSetup();
   const inPipeline = (status) => S.pipeline.filter((j) => j.status === status).length;
   const stat = (label, value, tab) => h("a", { to: tab, class: value ? "" : "zero" }, h("div", { class: "value" }, num(value)), h("div", { class: "label" }, label));
   const due = S.outreach.filter(isDue);
   const drafts = S.outreach.filter((o) => o.status === "drafted" && o.body);
   const bare = S.pipeline.filter((j) => j.status === "shortlisted" && !(j.people || []).length);
-  const out = [h("h1", null, "Today"), h("p", { class: "lede mono" }, "last scan " + when(S.last_scan) + " · " + num(S.stored.open) + " open postings"),
+  const out = [h("h1", null, "Today"), h("p", { class: "lede mono" }, (S.scan ? scanLine().toLowerCase() : "last scan " + when(S.last_scan)) + " · " + num(S.stored.open) + " open postings"),
+    S.stored.total && !S.statuses.some((status) => status !== "new" && S.counts[status]) ? h("p", { class: "lede big" }, "Shortlist what you like and skip what you don't. Then ask your agent \u201cwho do I contact about\u2026\u201d and it finds the people and drafts a note.") : null,
     h("div", { class: "stats" }, stat("To review", S.matches_total, "matches"), stat("Shortlisted", inPipeline("shortlisted"), "pipeline"),
       stat("Reached out", inPipeline("reached"), "pipeline"), stat("Applied", inPipeline("applied"), "pipeline"),
       stat("Interviewing", inPipeline("interviewing"), "pipeline"), stat("Offers", inPipeline("offer"), "pipeline"))];
@@ -651,7 +710,7 @@ function tabToday() {
   if (bare.length) out.push(section("Shortlisted, nobody to write to yet", bare.map(pipelineRow)));
   if (drafts.length) out.push(section("Drafts ready to send", drafts.slice(0, 5).map(outreachRow),
     drafts.length > 5 ? h("a", { to: "outreach", class: "small" }, "All " + drafts.length) : null));
-  out.push(section(picks.length ? "Next by score" : "Best new matches", listOf(groupByCompany(S.matches).filter((g) => !picked.has(g.id)).slice(0, 6).map((g) => companyRow(g, 2)), "No new matches. Run `seek scan` to look again."),
+  out.push(section(picks.length ? "Next by score" : "Best new matches", listOf(groupByCompany(S.matches).filter((g) => !picked.has(g.id)).slice(0, 6).map((g) => companyRow(g, 2)), "No new matches. Ask your agent to find jobs, or run `seek scan`."),
     S.matches_total ? h("a", { to: "matches", class: "small" }, "All " + num(S.matches_total)) : null));
   return out;
 }
@@ -708,7 +767,7 @@ function tabMatches() {
     if (view.sort === "new") groups.sort((a, b) => age(a) - age(b) || b.score - a.score);
     info.textContent = many(groups.length, "company", "companies") + ", " + many(found.length, "role");
     const left = groups.length - view.shown;
-    holder.replaceChildren(...[listOf(groups.slice(0, view.shown).map((g) => companyRow(g, 3, draw)), S.matches.length ? "Nothing matches that." : "No new matches. Run `seek scan` to look again."),
+    holder.replaceChildren(...[listOf(groups.slice(0, view.shown).map((g) => companyRow(g, 3, draw)), S.matches.length ? "Nothing matches that." : "No new matches. Ask your agent to find jobs, or run `seek scan`."),
       left > 0 ? button("Show " + Math.min(PAGE, left) + " more companies", () => { view.shown += PAGE; keepFocus(draw); }, "more", { "data-k": "more" }) : []].flat());
   };
   const search = h("input", { type: "search", id: "search", "data-k": "search", placeholder: "Search title, company, city, investor", "aria-label": "Search matches",
@@ -771,9 +830,10 @@ function switchTheme() {
 }
 function frame() {
   const at = view.kind === "tab" ? "page" : "true";
-  document.getElementById("tabs").replaceChildren(...TABS.map(([id, name]) => h("a", { to: id, "data-k": "tab-" + id, "aria-current": view.tab === id ? at : null }, name)));
+  document.getElementById("tabs").replaceChildren(...TABS.filter(([id]) => !S.setup || id === "today" || id === "profile").map(([id, name]) =>
+    h("a", { to: id, "data-k": "tab-" + id, "aria-current": view.tab === id ? at : null }, S.setup && id === "today" ? "Setup" : name)));
   const swap = dark() ? "Use the light theme" : "Use the dark theme";
-  document.getElementById("tools").replaceChildren(h("span", { class: "mono" }, "seek"),
+  document.getElementById("tools").replaceChildren(h("span", { class: "mono" }, S.sample ? "seek, with sample data" : "seek"),
     h("span", { style: "display:flex;gap:6px" }, LIVE ? h("button", { class: "icon", type: "button", title: "Refresh", "aria-label": "Refresh", "data-k": "refresh", on: { click: () => refresh(false) } }, icon("refresh")) : "",
     h("button", { class: "icon", type: "button", title: swap, "aria-label": swap, "data-k": "theme", on: { click: switchTheme } }, icon(dark() ? "sun" : "moon"))));
 }
@@ -807,7 +867,7 @@ function follow(first) {
   const key = view.kind + "/" + view.id;
   if (view.kind !== "tab" && LIVE && !details.has(key)) load(key);
   draw();
-  const title = view.kind === "tab" ? TABS.find(([name]) => name === view.tab)[1] : (document.querySelector("h1") || {}).textContent;
+  const title = view.kind === "tab" ? S.setup && view.tab === "today" ? "Setup" : TABS.find(([name]) => name === view.tab)[1] : (document.querySelector("h1") || {}).textContent;
   document.title = (title ? title + " · " : "") + "seek";
   window.scrollTo(0, view.kind === "tab" && wasDetail ? view.scroll.get(view.tab) || 0 : 0);
   if (!first) document.getElementById("view").focus({ preventScroll: true });
@@ -825,11 +885,11 @@ window.addEventListener("keydown", (event) => {
 });
 window.addEventListener("beforeunload", (event) => { if (view.edits.size) event.preventDefault(); });
 window.addEventListener("focus", () => {
-  const typing = document.activeElement && ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName);
-  if (LIVE && !typing && Date.now() - lastRefresh > 15000) refresh(true);
+  if (LIVE && !typing() && Date.now() - lastRefresh > 15000) refresh(true);
 });
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => keepFocus(frame));
 follow(true);
+if (LIVE) setTimeout(watch, S.sample ? 1000 : 3000);
 </script>
 </body>
 </html>

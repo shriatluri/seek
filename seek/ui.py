@@ -21,15 +21,17 @@ import functools
 import hmac
 import html
 import json
+import os
 import secrets
 import sqlite3
+import time
 import urllib.parse
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from contextlib import closing
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import config, db, gmail, outreach as outreach_mod, profile as profile_mod, profile_doc
+from . import config, db, gmail, install, live, outreach as outreach_mod, profile as profile_mod, profile_doc
 from . import picks, report, sending, track
 from .util import age_label, days_since, now_iso, today
 
@@ -148,6 +150,12 @@ def state(conn: sqlite3.Connection, profile: Optional[Dict[str, Any]] = None, ra
         "generated_at": now_iso(),
         "today": today(),
         "last_scan": db.kv_get(conn, "last_scan"),
+        "scan": live.scanning(),
+        "sample": bool(db.kv_get(conn, "demo")),      # `seek demo`: the page says its data is invented
+        "mark": mark(conn),
+        # Until a first scan has finished the page shows the way there instead of an empty dashboard.
+        "setup": None if db.kv_get(conn, "last_scan") else {
+            "say": install.START_PROMPT, "lacks": install.profile_lacks(raw_profile)},
         "min_score": floor,
         "statuses": list(db.JOB_STATUSES),
         "channels": list(track.CHANNELS),
@@ -163,6 +171,17 @@ def state(conn: sqlite3.Connection, profile: Optional[Dict[str, Any]] = None, ra
         "profile": {key: raw_profile[key] for key in _PROFILE_FIELDS if raw_profile.get(key)},
         "profile_check": profile_doc.check(raw_profile),
     }
+
+
+def mark(conn: sqlite3.Connection) -> str:
+    """Changes when there is something new to show. Cheap, so an open page can ask every few seconds."""
+    jobs = conn.execute("SELECT COUNT(*), SUM(score), MAX(status_at) FROM jobs").fetchone()
+    rest = conn.execute("SELECT (SELECT COUNT(*) FROM outreach), (SELECT MAX(id) FROM picks)").fetchone()
+    try:
+        written = config.profile_path().stat().st_mtime_ns
+    except OSError:
+        written = 0
+    return "/".join(str(part) for part in (*jobs, *rest, db.kv_get(conn, "last_scan"), written))
 
 
 def detail(conn: sqlite3.Connection, job_id: Optional[int] = None, company_id: Optional[int] = None) -> Dict[str, Any]:
@@ -291,6 +310,8 @@ class _Handler(BaseHTTPRequestHandler):
     token = ""
     allowed_hosts: Tuple[str, ...] = ()
     db_path: Optional[str] = None
+    stamp = 0                       # which version of the code this server runs
+    seen: Optional[float] = None    # when an open page last asked for something
 
     def log_message(self, format: str, *args: Any) -> None:  # noqa: A002 - the base class names it
         return
@@ -343,7 +364,16 @@ class _Handler(BaseHTTPRequestHandler):
         path, _, raw_query = self.path.partition("?")
         query = urllib.parse.parse_qs(raw_query)
         try:
-            if path == "/" and ("state" in query or "code" in query or "error" in query):
+            if path.startswith("/api/") and path != "/api/ping":
+                type(self).seen = time.monotonic()
+            if path == "/api/ping":
+                seen = type(self).seen
+                self._json(200, {"app": "seek", "pid": os.getpid(), "stamp": self.stamp,
+                                 "seen": None if seen is None else round(time.monotonic() - seen, 1)})
+            elif path == "/api/progress":
+                with closing(db.connect(self.db_path)) as conn:
+                    self._json(200, {"ok": True, "scan": live.scanning(), "mark": mark(conn)})
+            elif path == "/" and ("state" in query or "code" in query or "error" in query):
                 self._linked_back(query)
             elif path == "/":
                 nonce = secrets.token_urlsafe(16)
@@ -405,7 +435,7 @@ class _Handler(BaseHTTPRequestHandler):
 def make_server(port: int = DEFAULT_PORT, db_path: Optional[str] = None) -> Tuple[ThreadingHTTPServer, str]:
     """A server bound to the loopback address. Port 0 picks a free one. Returns (server, url)."""
     token = secrets.token_urlsafe(32)
-    handler = type("Handler", (_Handler,), {"token": token, "db_path": db_path})
+    handler = type("Handler", (_Handler,), {"token": token, "db_path": db_path, "stamp": live.code_stamp(), "seen": None})
     server = ThreadingHTTPServer(("127.0.0.1", port), handler)
     server.daemon_threads = True
     bound = server.server_address[1]
@@ -417,8 +447,11 @@ def serve(port: int = DEFAULT_PORT, open_browser: bool = True, announce=print) -
     try:
         server, url = make_server(port)
     except OSError as err:
-        announce(f"Could not listen on port {port}: {err.strerror or err}. Try: seek ui --port {port + 1}")
+        found = live.running()
+        announce(f"The page is already running at {found['url']}. To stop it: seek open --stop" if found else
+                 f"Could not listen on port {port}: {err.strerror or err}. Try: seek ui --port {port + 1}")
         return 1
+    live.announce_server(server.server_address[1])
     announce(f"seek is at {url}  (this machine only; Ctrl-C to stop)")
     if open_browser:
         try:

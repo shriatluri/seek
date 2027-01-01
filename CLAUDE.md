@@ -5,12 +5,13 @@ work address with an honest confidence label, and a first-touch draft. Mail goes
 when the operator presses Send on one draft in the local page.
 
 Everything runs through one CLI, `bin/seek` (Python 3.9+, standard library only, no install).
-State is one SQLite file at `data/seek.db`. Run `bin/seek doctor` first in a new checkout.
+State is one SQLite file at `data/seek.db`. Run `bin/seek setup` first in a new checkout.
 
 ## Operating it (for an agent doing the job search)
 
 Use the skills in `.claude/skills/`:
 
+- `setup`: first-time setup, from an empty checkout to the first matches.
 - `build-profile`: fill or update `profile.json` from a resume, a LinkedIn export and a conversation.
 - `find-jobs`: scan sources, triage the shortlist, write the digest.
 - `reach`: one posting in; recruiter, hiring manager or founder, address and draft out.
@@ -58,6 +59,17 @@ purpose; `seek show <id> --json` and `seek context <id>` carry the full text.
   profile's shape, checks it for gaps and is the only code that writes it.
   `seek/track.py` holds the two writes that record progress (a posting's status, what happened
   to a message); the CLI and the page both call it.
+- `install.sh` fetches the code; `seek/install.py` copies the skills into other agents' folders as
+  `seek-<name>`, adding the command's full path and the rules section above (its heading is looked up, so
+  keep it). It replaces and removes only files that hold its mark. Write skills so they read the same
+  from any folder, and keep `: ` out of their descriptions. `AGENTS.md` and `.agents/skills` are links.
+- `seek/live.py` keeps the page running in the background (`seek open`) and passes a scan's progress to it
+  through `data/scan.json`. Until `last_scan` is set the page shows the setup steps. An open page asks
+  `/api/progress` every few seconds, so keep that cheap; it reloads when `ui.mark` changes.
+- `seek/fields.py` decides from the target roles whether engineering-only shortcuts apply. Do not assume an
+  engineer or a new graduate anywhere else.
+- `seek demo` keeps its data under `data/demo/`, offline, and its people and companies are invented. Keep real
+  people, companies and investors out of `seek/demo.json`; the page marks it as sample data.
 - `seek ui` serves `seek/ui.html`, one page with its data written in by `seek/ui.py`. Postings
   are untrusted text: the page builds elements with its `h()` helper and never assembles HTML
   from data. The server answers on 127.0.0.1 only and takes changes only with the token it
