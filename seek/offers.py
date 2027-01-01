@@ -26,6 +26,7 @@ MONEY = ("base", "bonus", "sign_on", "equity_value")
 TEXT = ("company", "role", "level", "location", "equity", "vesting", "notes")
 FIELDS = ("company", "role", "level", "location", "start_date", "deadline", "base", "bonus", "sign_on", "equity",
           "equity_value", "equity_years", "vesting", "currency", "status", "notes")
+MAX_LETTER = 15 * 1024 * 1024
 MAX_TEXT = 2000
 
 
@@ -76,6 +77,27 @@ def _clean(field: str, value: Any) -> Any:
         except ValueError:
             raise ValueError(f"{field} must be a date like 2027-01-31, not '{value}'")
     return value
+
+
+def add_letter(conn: sqlite3.Connection, name: str, data: bytes) -> int:
+    """Keep a copy of an offer letter, to be read later. Returns the offer's id."""
+    if len(data) > MAX_LETTER:
+        raise ValueError(f"that file is larger than {MAX_LETTER // 1024 // 1024} MB")
+    if b"%PDF-" not in data[:1024]:
+        raise ValueError("that is not a PDF. Save the letter as a PDF, or tell your agent the terms")
+    shown = "".join(c for c in re.split(r"[/\\]", name)[-1] if c.isprintable()).strip()[:120] or "offer letter.pdf"
+    for row in db.rows(conn, "SELECT id, letter FROM offers WHERE letter IS NOT NULL"):
+        path = folder() / row["letter"]
+        if path.is_file() and path.stat().st_size == len(data) and path.read_bytes() == data:
+            return row["id"]                                        # the same letter dropped twice
+    stored = secrets.token_hex(8) + ".pdf"                          # never the name it came with
+    with os.fdopen(os.open(str(folder() / stored), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as out:
+        out.write(data)
+    stamp = now_iso()
+    made = conn.execute("INSERT INTO offers (status, letter, letter_name, created_at, updated_at) VALUES ('open', ?, ?, ?, ?)",
+                        (stored, shown, stamp, stamp))
+    conn.commit()
+    return int(made.lastrowid)
 
 
 def save(conn: sqlite3.Connection, offer_id: Optional[int], fields: Dict[str, Any]) -> int:

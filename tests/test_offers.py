@@ -15,6 +15,9 @@ from unittest import mock
 from tests import support
 from seek import cli, db, offers, ui
 
+PDF = b"%PDF-1.7\nan offer letter"
+
+
 class Case(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -67,6 +70,29 @@ class Keeping(Case):
         self.assertEqual([o["id"] for o in found], [ids[3], ids[2], ids[1], ids[0]])
         self.assertEqual([o["days_left"] for o in found], [3, 30, None, None])
 
+
+class Letters(Case):
+    def test_a_letter_waits_until_it_is_read(self):
+        made = offers.add_letter(self.conn, "C:\\docs\\Offer \x07letter.pdf", PDF)
+        offer = offers.get(self.conn, made)
+        self.assertEqual((offer["letter_name"], offer["read_at"]), ("Offer letter.pdf", None))
+        self.assertEqual(Path(offer["letter_path"]).read_bytes(), PDF)
+        self.assertEqual(stat.S_IMODE(os.stat(offer["letter_path"]).st_mode), 0o600)
+        self.assertEqual(offers.add_letter(self.conn, "again.pdf", PDF), made)
+        self.assertEqual(len(self.letters()), 1)
+        offers.save(self.conn, made, {"company": "Acme"})
+        self.assertIsNotNone(offers.get(self.conn, made)["read_at"])
+
+    def test_its_name_never_decides_where_it_goes(self):
+        offers.add_letter(self.conn, "../../outside.pdf", PDF)
+        self.assertEqual([p.parent for p in self.letters()], [self.folder / "offers"])
+        self.assertEqual([p.name for p in self.folder.parent.glob("outside*")], [])
+
+    def test_something_else_is_refused(self):
+        for data in (b"", b"<html>", b"PK\x03\x04", b"%PDF-" + b"x" * offers.MAX_LETTER):
+            with self.assertRaises(ValueError):
+                offers.add_letter(self.conn, "offer.pdf", data)
+        self.assertEqual((offers.every(self.conn), self.letters()), ([], []))
 
 if __name__ == "__main__":
     unittest.main()
