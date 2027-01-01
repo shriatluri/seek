@@ -27,7 +27,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from .. import http
+from .. import fields, http
 from ..util import parse_date
 from . import looks_remote, make_job
 
@@ -118,7 +118,9 @@ def getro_queries(profile: Dict[str, Any]) -> List[Tuple[Dict[str, Any], str]]:
     home = {"searchable_locations": ["United States"]} if targets.get("us_only", True) else {}
     eng = {"job_functions": ["Software Engineering"]}
     seniority = (["entry_level"] if "new_grad" in levels else []) + (["internship"] if "intern" in levels else [])
-    queries: List[Tuple[Dict[str, Any], str]] = []
+    queries: List[Tuple[Dict[str, Any], str]] = [(dict(home), role) for role in fields.other_roles(profile)[:4]]
+    if not fields.wants_engineering(profile):
+        return queries
     if seniority:
         queries.append(({**eng, "seniority": seniority, **home}, ""))
     queries.append(({**eng, "stage": ["pre_seed", "seed"]}, ""))
