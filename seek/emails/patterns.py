@@ -70,12 +70,3 @@ def candidates(first: str, last: str, domain: str, known_pattern: Optional[str] 
         if len(out) >= limit:
             break
     return out
-
-
-def infer(email: str, first: str, last: str) -> Optional[str]:
-    """Which pattern produced this address for this name, if any."""
-    local = email.split("@")[0].lower()
-    for pattern in PATTERNS:
-        if render(pattern, first, last) == local:
-            return pattern
-    return None

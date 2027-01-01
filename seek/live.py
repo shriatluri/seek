@@ -14,11 +14,10 @@ import signal
 import socket
 import subprocess
 import sys
-import threading
 import time
 import webbrowser
 from pathlib import Path
-from typing import Any, Dict, Iterable, Iterator, List, Optional
+from typing import Any, Dict, Iterable, List, Optional
 
 from . import config
 from .util import now_iso
@@ -26,6 +25,7 @@ from .util import now_iso
 CODE = config.PACKAGE_DIR.parent
 COMMAND = CODE / "bin" / "seek"
 PORTS = range(8765, 8785)
+START_WAIT = 30         # seconds a new server gets to answer on a slow machine
 SEEN_RECENTLY = 70      # seconds; a page in a background tab may ask only once a minute
 
 
@@ -60,14 +60,13 @@ def _scan_path() -> Path:
 
 
 class ScanProgress:
-    """Wraps the list of sources a scan goes through, noting which one it is on. It writes a small file
-    and not the database, because a scan holds the database for long stretches."""
+    """How far a scan has got with each of its sources, which are read at the same time. It writes a small
+    file and not the database, because a page asks for this every few seconds."""
 
     def __init__(self, sources: Iterable[str]):
-        self.state: Dict[str, Any] = {"pid": os.getpid(), "started": now_iso(), "sources": list(sources),
-                                      "done": [], "now": None, "note": ""}
+        self.state: Dict[str, Any] = {"pid": os.getpid(), "started": now_iso(), "sources": list(sources), "at": {}, "done": []}
         self._written = 0.0
-        self._lock = threading.Lock()
+        self._save()
 
     def _save(self) -> None:
         try:
@@ -76,21 +75,13 @@ class ScanProgress:
             pass        # progress is a courtesy; a scan does not fail over it
         self._written = time.monotonic()
 
-    def __iter__(self) -> Iterator[str]:
-        for source in self.state["sources"]:
-            with self._lock:
-                self.state.update(now=source, note="")
-                self._save()
-            yield source
-            with self._lock:
-                self.state["done"].append(source)
-                self._save()
-
-    def note(self, message: str) -> None:
-        with self._lock:
-            self.state["note"] = message.strip()[:120]
-            if time.monotonic() - self._written > 1:
-                self._save()
+    def update(self, source: str, done: int = 0, total: int = 0, over: bool = False) -> None:
+        """`done` of `total` parts of this source are read; `over` when nothing of it is left to do."""
+        self.state["at"][source] = [done, total]
+        if over and source not in self.state["done"]:
+            self.state["done"].append(source)
+        if over or time.monotonic() - self._written > 1:
+            self._save()
 
     def finish(self) -> None:
         if _read(_scan_path()).get("pid") == os.getpid():
@@ -105,7 +96,8 @@ def scanning() -> Optional[Dict[str, Any]]:
     data = _read(_scan_path())
     if not _alive(data.get("pid")):
         return None
-    return {key: data.get(key) for key in ("started", "sources", "done", "now", "note")}
+    return {"started": data.get("started"), "sources": data.get("sources") or [], "at": data.get("at") or {},
+            "done": data.get("done") or []}
 
 
 # --- the page's server -----------------------------------------------------------
@@ -182,13 +174,16 @@ def start() -> Dict[str, Any]:
         with open(log, "wb") as out:
             child = subprocess.Popen([str(COMMAND), "ui", "--no-open", "--port", str(_free_port(attempt == 0))], env=env, cwd=str(CODE),
                                      stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True)
-        for _ in range(200):
+        deadline = time.monotonic() + START_WAIT
+        while child.poll() is None and time.monotonic() < deadline:
+            time.sleep(0.05)
             found = running()
             if found:
                 return found
-            if child.poll() is not None:
-                break
-            time.sleep(0.05)
+        if child.poll() is None:      # slow is no reason to start a second one: two would answer for one page
+            child.terminate()
+            child.wait()
+            break
     raise OSError(f"the page did not start; see {log}")
 
 

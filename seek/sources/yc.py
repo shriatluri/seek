@@ -12,11 +12,10 @@ from __future__ import annotations
 import html
 import json
 import re
-from concurrent.futures import ThreadPoolExecutor
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from .. import http
-from ..util import parse_date, strip_html
+from ..util import as_done, parse_date, strip_html
 from . import contact, looks_remote, make_job
 
 HIRING_URL = "https://yc-oss.github.io/api/companies/hiring.json"
@@ -163,14 +162,12 @@ def hydrate(job: Dict[str, Any]) -> Dict[str, Any]:
     return job
 
 
-def scan(profile: Dict[str, Any], limit: int = 250, progress: Optional[Callable[[int, int], None]] = None,
-         workers: int = 4) -> List[Dict[str, Any]]:
-    """Fetch the best-fitting hiring companies and return every posting they list."""
+def read(profile: Dict[str, Any], limit: int = 250, workers: int = 4) -> Iterator[Tuple[int, int, List[Dict[str, Any]]]]:
+    """Read the best-fitting hiring companies, best first. Gives (pages read, pages in all, the postings
+    on this one) as each page arrives."""
     companies = rank_companies(hiring_companies(), profile)
     if limit and limit > 0:
         companies = companies[:limit]
-    jobs: List[Dict[str, Any]] = []
-    done = 0
 
     def load(row: Dict[str, Any]) -> List[Dict[str, Any]]:
         try:
@@ -179,10 +176,5 @@ def scan(profile: Dict[str, Any], limit: int = 250, progress: Optional[Callable[
             return []
         return jobs_from_company(props) if props else []
 
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        for found in pool.map(load, companies):
-            jobs.extend(found)
-            done += 1
-            if progress and done % 25 == 0:
-                progress(done, len(companies))
-    return jobs
+    for done, (_, jobs) in enumerate(as_done(load, companies, workers), 1):
+        yield done, len(companies), jobs

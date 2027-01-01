@@ -22,7 +22,7 @@ from .people import rank_for_job
 from .sources import contact, make_job
 from .util import clip, now, now_iso, today
 
-SOURCES = ("simplify", "hn", "yc", "vc", "boards")
+_LASTS = {"simplify": 2, "hn": 3, "yc": 10, "vc": 13, "boards": 14}     # how long reading each one takes, in beats
 _COUNT = {"simplify": 1400, "hn": 380, "yc": 250, "vc": 70, "boards": 93}
 _ASKS = {"engineering": "You will own features from the first sketch to production. New graduates are welcome.",
          "design": "You will own the product's design from research to shipped screens. 3+ years of experience in product design.",
@@ -210,14 +210,18 @@ def _play(data: Dict[str, Any], person: Dict[str, Any], player: Player, show: Ca
 
     player.agent("Thanks. I am reading the job boards now. Watch the page: matches appear as I find them.")
     player.wait(2)
-    progress = live.ScanProgress(SOURCES)
+    progress = live.ScanProgress(_LASTS)
     try:
-        for source in progress:
-            total = _COUNT[source]
-            for part in (1, 2, 3):
-                progress.note(f"{total * part // 3}/{total}")
-                player.wait(1.1)
-            _store(conn, [c for c in data["companies"] if c["source"] == source], prof)
+        for beat in range(1, max(_LASTS.values()) + 1):      # all sources at once, each finding its companies as it goes
+            player.wait(1.1)
+            found = []
+            for source, lasts in _LASTS.items():
+                if beat <= lasts:
+                    theirs = [c for c in data["companies"] if c["source"] == source]
+                    found += theirs[len(theirs) * (beat - 1) // lasts:len(theirs) * beat // lasts]
+                    progress.update(source, _COUNT[source] * beat // lasts, _COUNT[source], over=beat == lasts)
+            if found:
+                _store(conn, found, prof)
     finally:
         progress.finish()
     chosen = [{"job": _job_of(conn, name)["id"], "why": why, "doubt": doubt} for name, why, doubt in person["picks"]]

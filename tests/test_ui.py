@@ -4,6 +4,7 @@ import json
 import re
 import threading
 import unittest
+from unittest import mock
 
 from tests import support
 from tests.support import PROFILE_WITH_EMAIL as PROFILE, seed
@@ -177,6 +178,12 @@ class ServerTests(unittest.TestCase):
 
     def test_it_listens_on_the_loopback_address_only(self):
         self.assertEqual(self.server.server_address[0], "127.0.0.1")
+
+    def test_it_starts_without_asking_for_a_name(self):
+        asked = AssertionError("a name lookup can take longer than anyone waits for the page")
+        with mock.patch("socket.getfqdn", side_effect=asked), mock.patch("socket.gethostbyaddr", side_effect=asked):
+            server, _ = ui.make_server(0)
+        server.server_close()
 
     def test_the_page_is_served_with_a_policy_that_matches_its_script(self):
         response, text = self.request("GET", "/")

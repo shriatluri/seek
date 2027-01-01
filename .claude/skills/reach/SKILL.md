@@ -18,7 +18,7 @@ their address and how sure it is, and a draft the operator can send themselves.
    - `--free` forbids paid providers for this run.
    - `--count 3` looks up more people. Keep it small.
    - A LinkedIn URL can fail with HTTP 429. Then add the posting by hand:
-     `seek add --company "<name>" --title "<role>" --url <link>` and reach that id.
+     `seek add <link> --company "<name>" --title "<role>"` and reach that id.
 
 2. **Read the result before you say anything.** In the JSON:
    - `company.domain` and `company.domain_source`. If the source is `guess` or

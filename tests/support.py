@@ -49,6 +49,7 @@ def _no_network(*args, **kwargs):
 
 
 http.fetch = _no_network
+YC_LOOKUP = company_mod.yc_lookup      # the real one, for its own test
 company_mod.yc_lookup = lambda name: None
 
 

@@ -1,12 +1,18 @@
 # seek
 
-A job-search toolkit for one person looking for startup roles: engineering, design, marketing, sales,
-operations, customer success, at any level of experience. It finds postings that fit
-your profile, the people behind each one, a work address with a label saying how sure it
-is, and a first-touch draft. Nothing goes out unless you press Send on that one message.
+Your coding agent finds you a startup job: openings that fit you, how good each company is, who to write to, and a
+first draft. For engineering, design, marketing, sales, operations and customer success, at any level of experience.
+Nothing goes out unless you press Send on that one message.
 
-It is a single command-line tool with no dependencies (Python 3.9+, standard library),
-built to be driven by you or by a coding agent. Everything works without API keys.
+![The page after a first scan, with sample data](personas/maya-new-grad-engineer/page.webp)
+
+- **Fast.** One command to install, one question to answer, and the first matches seconds later.
+- **Yours.** No account and no API keys. Your profile, offers and drafts are files on your computer.
+- **Plain.** One command-line tool and one local page, in Python 3.9+ with no dependencies.
+
+**Is it for you?** [Meet four people it helps](personas/): a [new-grad engineer](personas/maya-new-grad-engineer/), a
+[product designer](personas/andre-product-designer/), a [growth marketer](personas/nina-growth-marketer/) and a
+[teacher changing careers](personas/sam-career-changer/).
 
 ## Start
 
@@ -16,8 +22,9 @@ curl -fsSL https://raw.githubusercontent.com/shriatluri/seek/main/install.sh | s
 
 1. **It installs and opens your page.** Press Enter and your coding agent starts on the rest.
 2. **Tell your agent about you.** It reads your resume and asks what you want. The page fills in as you talk.
-3. **Pick the jobs you like.** It reads the job boards, and the page turns into your dashboard. The first
-   matches take a minute or so, the full scan several.
+3. **Pick the jobs you like.** It reads the job boards, and the page turns into your dashboard with the first
+   matches, seconds later. The rest of the scan takes two to three minutes, and better matches move up as
+   they are found.
 
 After that, `seek` opens the page, and you ask your agent for the rest: "find me jobs", "how good is
 this company", "who do I contact about this one".
@@ -50,9 +57,9 @@ git clone https://github.com/shriatluri/seek.git && cd seek
 bin/seek setup                           # watches the starter job boards; shows what is left to do
 cp profile.example.json profile.json     # then replace every line with your own
 bin/seek doctor                          # checks Python, the profile, network, mail port, keys
-bin/seek scan                            # about ten minutes the first time
+bin/seek scan                            # two to three minutes the first time; `bin/seek open` shows matches as they come
 bin/seek jobs                            # the shortlist by company, best first
-bin/seek reach ID                        # one posting: people, addresses, drafts
+bin/seek reach ID                        # one posting, by its id in that list: people, addresses, drafts
 ```
 
 `reach` also takes a posting URL (Greenhouse, Lever, Ashby, Workable, ycombinator.com,
@@ -193,7 +200,7 @@ watches 70 of them; `seek vcs add <host>` adds another and works out its platfor
   page. seek stores it under that page's identity, so one opening listed by three investors
   and by the company itself is one row, marked "backed by" all three.
 - When a posting fits, the company's own board joins your watchlist (`seek boards list` marks
-  these), so later scans read every opening there and notice when one closes. Turn this off
+  these), so seek reads every opening there and notices when one closes. Turn this off
   with `SEEK_AUTO_WATCH=0`; a board you remove is not added back.
 
 What it does not see: boards on the Getro platform return only the 20 newest matches per
@@ -274,6 +281,19 @@ procedures. Installed copies have `seek-` in front of the name and carry the rul
 - `track`: record sends, replies and status; report where things stand.
 - `offers`: read an offer letter and weigh other jobs against it.
 
+## What stays private
+
+This repository is only the code, with invented people in its examples. Everything about you is in three places that git
+ignores: `profile.json`, `data/` (the database, offer letters, drafts) and `.env` (keys, if you add any). Updating seek
+leaves them alone. To move or back up your search, copy those three. If you keep a copy in git, make that a separate,
+private repository.
+
+Git also ignores resumes, offer letters, spreadsheets, exports and keys wherever you drop them in this folder, and a folder
+named `private/` for anything else of yours.
+
+Your agent sees what it reads from those files, under its own provider's terms. If you change seek's code and share it, run
+`python3 scripts/check_private.py` before you push: it looks for your own details in what would be published.
+
 ## Rules built in
 
 - Only you send: one message per press of Send on the page, from your own account. No command
@@ -289,7 +309,7 @@ procedures. Installed copies have `seek-` in front of the name and carry the rul
 seek/sources/    job sources (ATS boards, VC portfolio boards, YC, HN, new-grad lists, single URLs)
 seek/people/     who to contact, and ranking them
 seek/emails/     patterns, DNS, the mail-server check, the provider waterfall
-seek/pipeline.py scan and reach
+seek/scan.py     reading every source at once; seek/pipeline.py scores, stores and does reach
 seek/picks.py    the agent's picks, kept apart from the scores
 seek/quality.py  how good a company is; seek/facts.py holds the sourced facts it reads
 seek/install.py  adding the skills to coding agents; first-time setup
@@ -303,3 +323,7 @@ seek/cli.py      the commands
 ```sh
 python3 -m unittest discover -s tests -t .     # offline; the network is blocked in tests
 ```
+
+To change something, start with [CONTRIBUTING.md](CONTRIBUTING.md). seek is under the [MIT license](LICENSE).
+
+The step from a posting to its recruiter was modelled on Monid's workflow.

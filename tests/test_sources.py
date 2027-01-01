@@ -1,7 +1,9 @@
 import json
 import unittest
+from unittest import mock
 
-from tests import support  # noqa: F401
+from tests import support
+from seek import http
 from seek.sources import ats, hn, posting, yc
 
 
@@ -51,7 +53,7 @@ class YcTests(unittest.TestCase):
     PROPS = {
         "company": {
             "name": "Larkfield", "slug": "larkfield", "batch_name": "Summer 2024", "team_size": 22,
-            "website": "https://www.larkfield.com/", "one_liner": "AI for data centers", "tags": ["AI"],
+            "website": "https://www.larkfield.example/", "one_liner": "Software for farms", "tags": ["AI"],
             "founders": [
                 {"full_name": "Casey Sample", "title": "Founder/CEO", "is_active": True,
                  "linkedin_url": "https://linkedin.com/in/casey-sample", "twitter_url": None},
@@ -86,6 +88,18 @@ class YcTests(unittest.TestCase):
         ]
         ranked = yc.rank_companies(rows, support.PROFILE)
         self.assertEqual([r["slug"] for r in ranked], ["b", "a"])
+
+    def test_pages_come_one_at_a_time_and_a_broken_one_is_passed_over(self):
+        rows = [{"slug": "good", "batch": "Winter 2025"}, {"slug": "down", "batch": "Winter 2015"}]
+
+        def page(slug):
+            if slug == "down":
+                raise http.NetError("down")
+            return self.PROPS
+        with mock.patch.object(yc, "hiring_companies", lambda: rows), mock.patch.object(yc, "company_page", page):
+            pages = list(yc.read(support.PROFILE, workers=1))
+        self.assertEqual([(done, total) for done, total, _ in pages], [(1, 2), (2, 2)])
+        self.assertEqual(sorted(len(jobs) for _, _, jobs in pages), [0, len(yc.jobs_from_company(self.PROPS))])
 
 
 class HackerNewsTests(unittest.TestCase):

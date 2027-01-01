@@ -25,6 +25,7 @@ import html
 import json
 import os
 import secrets
+import socketserver
 import sqlite3
 import time
 import urllib.parse
@@ -39,6 +40,7 @@ from .util import age_label, days_since, now_iso, today
 
 DEFAULT_PORT = 8765
 MATCH_LIMIT = 3000
+FIRST_LOOK = 3         # companies with a match before the dashboard opens during a first scan
 MAX_BODY = 64 * 1024
 TEMPLATE = config.PACKAGE_DIR / "ui.html"
 FONTS = (("Geist", "geist.woff2"), ("Geist Mono", "geist-mono.woff2"))   # seek/fonts, SIL Open Font License
@@ -155,9 +157,7 @@ def state(conn: sqlite3.Connection, profile: Optional[Dict[str, Any]] = None, ra
         "scan": live.scanning(),
         "sample": bool(db.kv_get(conn, "demo")),      # `seek demo`: the page says its data is invented
         "mark": mark(conn),
-        # Until a first scan has finished the page shows the way there instead of an empty dashboard.
-        "setup": None if db.kv_get(conn, "last_scan") else {
-            "say": install.START_PROMPT, "lacks": install.profile_lacks(raw_profile)},
+        "setup": _setup(conn, raw_profile, fresh),
         "min_score": floor,
         "statuses": list(db.JOB_STATUSES),
         "channels": list(track.CHANNELS),
@@ -174,6 +174,15 @@ def state(conn: sqlite3.Connection, profile: Optional[Dict[str, Any]] = None, ra
         "profile": {key: raw_profile[key] for key in _PROFILE_FIELDS if raw_profile.get(key)},
         "profile_check": profile_doc.check(raw_profile),
     }
+
+
+def _setup(conn: sqlite3.Connection, raw_profile: Dict[str, Any], fresh: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """Until there is something to look at, the page shows the way there instead of an empty dashboard. A first
+    scan goes on for minutes, so its first few companies are enough."""
+    lacks = install.profile_lacks(raw_profile)
+    if db.kv_get(conn, "last_scan") or (not lacks and len({job["company_id"] for job in fresh}) >= FIRST_LOOK):
+        return None
+    return {"say": install.START_PROMPT, "lacks": lacks}
 
 
 def mark(conn: sqlite3.Connection) -> str:
@@ -445,12 +454,21 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(500, {"ok": False, "error": str(err)})
 
 
+class _Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def server_bind(self) -> None:
+        """Without the base class's search for this machine's name. Nothing here uses the name, and where the
+        resolver is slow (18 seconds on one Mac) the page does not answer until the search is over."""
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 def make_server(port: int = DEFAULT_PORT, db_path: Optional[str] = None) -> Tuple[ThreadingHTTPServer, str]:
     """A server bound to the loopback address. Port 0 picks a free one. Returns (server, url)."""
     token = secrets.token_urlsafe(32)
     handler = type("Handler", (_Handler,), {"token": token, "db_path": db_path, "stamp": live.code_stamp(), "seen": None})
-    server = ThreadingHTTPServer(("127.0.0.1", port), handler)
-    server.daemon_threads = True
+    server = _Server(("127.0.0.1", port), handler)
     bound = server.server_address[1]
     handler.allowed_hosts = (f"127.0.0.1:{bound}", f"localhost:{bound}")
     return server, f"http://127.0.0.1:{bound}/"

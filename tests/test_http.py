@@ -1,16 +1,36 @@
 """Connecting around a broken address family, and the order company boards are read in."""
+import os
 import socket
+import time
 import unittest
 from unittest import mock
 
 from tests import support
-from seek import db, http, pipeline
+from seek import db, http, scan
 
 V6, V4 = socket.AF_INET6, socket.AF_INET
 
 
 def info(family, host):
     return (family, socket.SOCK_STREAM, 6, "", (host, 443))
+
+
+
+class Cache(unittest.TestCase):
+    def setUp(self):
+        for path in http.config.cache_dir().glob("*.json"):
+            path.unlink()
+
+    def test_old_pages_go_and_paid_answers_stay_their_thirty_days(self):
+        page = http.Response(200, "{}", "https://a.example")
+        for key, ttl, age in (("new page", 3600, 0.5), ("old page", 3600, 2), ("paid", 30 * http.DAY, 20), ("old paid", 30 * http.DAY, 31)):
+            http._cache_put(key, page, ttl)
+            then = time.time() - age * http.DAY
+            os.utime(str(http._cache_file(key, ttl)), (then, then))
+        self.assertEqual(http.tidy_cache(), 2)
+        self.assertIsNotNone(http._cache_get("new page", http.DAY))
+        self.assertIsNotNone(http._cache_get("paid", 30 * http.DAY))
+        self.assertEqual(http.tidy_cache(), 0)
 
 
 class FakeNetwork:
@@ -92,8 +112,9 @@ class BoardOrderTests(unittest.TestCase):
             conn.execute("INSERT INTO boards (ats, token, company_name, last_scan) VALUES ('ashby', ?, ?, ?)",
                          (name.lower(), name, stamp))
         seen = []
-        with mock.patch.object(pipeline.ats, "list_jobs", lambda ats, token, name=None: seen.append(name) or []):
-            pipeline._scan_boards(conn, support.PROFILE, lambda message: None)
+        with mock.patch.object(scan.ats, "list_jobs", lambda ats, token, name=None: seen.append(name) or []), \
+                mock.patch.object(scan, "BOARD_WORKERS", 1):
+            scan.scan(conn, support.PROFILE, ["boards"])
         self.assertEqual(seen, ["Beta", "Gamma", "Alpha"])
         self.assertTrue(all(row["last_scan"] > "2027" for row in db.rows(conn, "SELECT last_scan FROM boards")))
 

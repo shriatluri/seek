@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
+import threading
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import db, http
@@ -39,22 +40,31 @@ def usable_domain(domain: str) -> bool:
 _yc_index: Optional[Dict[str, Dict[str, Any]]] = None
 
 
+_yc_lock = threading.Lock()
+
+
+def _load_yc() -> Dict[str, Dict[str, Any]]:
+    try:
+        resp = http.fetch(YC_ALL_URL, cache_ttl=7 * 86400, timeout=90)
+        rows = resp.json() if resp.ok else []
+    except (http.NetError, ValueError):
+        rows = []
+    index: Dict[str, Dict[str, Any]] = {}
+    for row in rows:
+        for label in [row.get("name")] + list(row.get("former_names") or []):
+            key = company_key(label or "")
+            if key and (key not in index or row.get("status") == "Active"):
+                index[key] = row
+    return index
+
+
 def yc_lookup(name: str) -> Optional[Dict[str, Any]]:
-    """Find a company in the full YC directory by name or former name."""
+    """Find a company in the full YC directory by name or former name. The directory is read once, on the
+    first call; a caller on another thread waits for it."""
     global _yc_index
-    if _yc_index is None:
-        try:
-            resp = http.fetch(YC_ALL_URL, cache_ttl=7 * 86400, timeout=90)
-            rows = resp.json() if resp.ok else []
-        except (http.NetError, ValueError):
-            rows = []
-        index: Dict[str, Dict[str, Any]] = {}
-        for row in rows:
-            for label in [row.get("name")] + list(row.get("former_names") or []):
-                key = company_key(label or "")
-                if key and (key not in index or row.get("status") == "Active"):
-                    index[key] = row
-        _yc_index = index
+    with _yc_lock:
+        if _yc_index is None:
+            _yc_index = _load_yc()
     return _yc_index.get(company_key(name))
 
 

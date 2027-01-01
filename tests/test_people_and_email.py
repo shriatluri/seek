@@ -21,8 +21,7 @@ class PatternTests(unittest.TestCase):
         got = dict((p, e) for e, p in patterns.candidates("Casey", "S", "acme.com"))
         self.assertEqual(got, {"first": "casey@acme.com", "firstl": "caseys@acme.com"})
 
-    def test_infer_and_hunter_notation(self):
-        self.assertEqual(patterns.infer("jane.doe@acme.com", "Jane", "Doe"), "first.last")
+    def test_hunter_notation(self):
         self.assertEqual(patterns.from_hunter("{f}{last}"), "flast")
         self.assertIsNone(patterns.from_hunter("{weird}"))
 

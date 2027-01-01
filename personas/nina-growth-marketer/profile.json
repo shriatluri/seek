@@ -1,0 +1,91 @@
+{
+  "name": "Nina Kowalski",
+  "headline": "Growth marketer, six years in software",
+  "location": "Austin, TX",
+  "start_date": "2027-03",
+  "education": [
+    {
+      "school": "Example University",
+      "degree": "B.A.",
+      "field": "Economics",
+      "end": "2020-05"
+    }
+  ],
+  "experience": [
+    {
+      "company": "Bigsoft Example",
+      "title": "Senior Marketing Manager",
+      "kind": "full_time",
+      "start": "2021-06",
+      "highlights": [
+        {
+          "text": "Grew self-serve signups 2.4x on a flat budget",
+          "skills": [
+            "SQL"
+          ],
+          "tags": [
+            "growth"
+          ]
+        }
+      ]
+    }
+  ],
+  "targets": {
+    "roles": [
+      "growth marketing",
+      "product marketing",
+      "marketing manager"
+    ],
+    "levels": [
+      "experienced"
+    ],
+    "years": 6,
+    "locations": [
+      "Austin",
+      "Remote"
+    ],
+    "interests": [
+      "fintech",
+      "climate"
+    ],
+    "skills": [
+      "SQL",
+      "lifecycle"
+    ],
+    "stages": [
+      "seed",
+      "series a",
+      "series b"
+    ]
+  },
+  "preferences": {
+    "summary": "To own growth at a company where it shows",
+    "must_haves": [],
+    "dealbreakers": []
+  },
+  "pitch": {
+    "intro": "I am a growth marketer with six years in software",
+    "proof": [
+      {
+        "text": "I grew self-serve signups 2.4x on a flat budget",
+        "tags": [
+          "growth"
+        ]
+      },
+      {
+        "text": "I launched a product in nine countries in one quarter",
+        "tags": [
+          "launch",
+          "product marketing"
+        ]
+      },
+      {
+        "text": "I rebuilt onboarding emails and cut churn by a fifth",
+        "tags": [
+          "lifecycle"
+        ]
+      }
+    ],
+    "ask": "Would a 15-minute call next week make sense?"
+  }
+}

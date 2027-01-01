@@ -4,7 +4,7 @@ import unittest
 from urllib.parse import urlsplit
 
 from tests import support
-from seek import db, http, pipeline
+from seek import db, http, pipeline, scan
 from seek.profile import score_job
 from seek.sources import vc
 
@@ -201,13 +201,23 @@ class ScanAndDetectTests(NetCase):
                 return 200, consider_html(), ["session=abc; path=/"]
             return 200, json.dumps({"jobs": [consider_row(shared)], "meta": {}}), []
         self.serve(answer)
-        jobs, counts, failed = vc.scan([ACCEL, SEQUOIA], support.PROFILE, workers=1)
+        jobs, counts, failed = self.read_all()
         self.assertEqual(failed, [])
         self.assertEqual(counts, {1: 1, 2: 1})
         self.assertEqual(len(jobs), 1)
         self.assertEqual(jobs[0]["company"]["investors"], ["Accel", "Sequoia Capital"])
         self.assertEqual(jobs[0]["company"]["domain"], "boltlabs.example")  # filled in from the second board
         self.assertEqual(jobs[0]["extra"]["vc_boards"], ["Accel", "Sequoia Capital"])
+
+    def read_all(self):
+        known, counts, failed = {}, {}, []
+        for board, jobs, error in vc.read([ACCEL, SEQUOIA], support.PROFILE, workers=1):
+            vc.merge(known, jobs)
+            if error:
+                failed.append(error)
+            else:
+                counts[board["id"]] = len(jobs)
+        return list(known.values()), counts, failed
 
     def test_one_failing_board_does_not_stop_the_rest(self):
         def answer(url, method, params, body):
@@ -217,7 +227,7 @@ class ScanAndDetectTests(NetCase):
                 return 200, consider_html(), []
             return 200, json.dumps({"jobs": [consider_row("https://bolt.example/1")], "meta": {}}), []
         self.serve(answer)
-        jobs, counts, failed = vc.scan([ACCEL, SEQUOIA], support.PROFILE, workers=1)
+        jobs, counts, failed = self.read_all()
         self.assertEqual(len(jobs), 1)
         self.assertEqual(len(failed), 1)
         self.assertIn("Accel", failed[0])
@@ -322,7 +332,7 @@ class PipelineTests(NetCase):
                                         "absolute_url": "https://boards.greenhouse.io/acme/jobs/42"}), []
             return 200, getro_html([getro_row(1, "Software Engineer, New Grad", "https://boards.greenhouse.io/acme/jobs/42")]), []
         self.serve(answer)
-        results = pipeline.scan(conn, support.PROFILE, ["vc"])
+        results = scan.scan(conn, support.PROFILE, ["vc"])
         stats = results["vc"]
         self.assertEqual((stats["seen"], stats["new"]), (1, 1))
         self.assertEqual(len(stats["failed"]), 1)
@@ -335,7 +345,7 @@ class PipelineTests(NetCase):
 
     def test_no_boards_is_a_hint_not_an_error(self):
         conn = support.fresh_db()
-        self.assertEqual(pipeline.scan(conn, support.PROFILE, ["vc"])["vc"]["seen"], 0)
+        self.assertEqual(scan.scan(conn, support.PROFILE, ["vc"])["vc"]["seen"], 0)
 
 
 if __name__ == "__main__":

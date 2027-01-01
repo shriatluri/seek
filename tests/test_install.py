@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 from . import support  # noqa: F401  (isolates the data folder)
-from seek import cli, db, install
+from seek import cli, db, install, profile_doc
 
 
 class Home(unittest.TestCase):
@@ -150,6 +150,14 @@ class Setup(unittest.TestCase):
             self.assertIn(never_asked, first["steps"][1]["detail"])
         Path(os.environ["SEEK_PROFILE"]).write_text(json.dumps(support.PROFILE), encoding="utf-8")
         self.assertEqual(self.run_setup()["next"]["step"], "scan")
+
+    def test_the_shape_the_setup_skill_gives_is_one_seek_takes(self):
+        skill = (Path(__file__).parent.parent / ".claude/skills/setup/SKILL.md").read_text(encoding="utf-8")
+        given = json.loads(skill.split("<<'END'")[1].split("END")[0])
+        self.assertEqual(profile_doc.validate(given), [])
+        self.assertEqual(install.profile_lacks(given), [])
+        for kind in profile_doc.EXPERIENCE_KINDS + profile_doc.LEVELS:
+            self.assertIn(f"`{kind}`", skill)
 
     def test_a_board_someone_removed_does_not_come_back(self):
         self.run_setup()

@@ -10,7 +10,7 @@ from typing import Any, Dict, List, Optional
 
 from . import __version__, company as company_mod
 from . import config, db, facts as facts_mod, gmail, http, outreach, pipeline, profile as profile_mod, profile_doc
-from . import demo, install as install_mod, live, offers, picks, quality, report, track, ui
+from . import demo, install as install_mod, live, offers, picks, quality, report, scan, track, ui
 from .emails import dns, smtp, waterfall
 from .people import PERSON_ROLE_HELP, classify_title, finder, rank_for_job
 from .sources import ats, vc
@@ -88,8 +88,11 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     path = config.profile_path()
     prof = profile_mod.load()
     if path.is_file():
-        ready = bool(prof.get("name")) and bool((prof.get("pitch") or {}).get("proof"))
-        check("profile", ready, f"{path}" + ("" if ready else " (fill in name and pitch.proof)"))
+        lacks = install_mod.profile_lacks(profile_doc.read_raw())
+        check("profile", not lacks, f"{path}" + (f" (still needs {', '.join(lacks)})" if lacks else ""))
+        proof = bool((prof.get("pitch") or {}).get("proof"))
+        check("pitch", proof, "drafts have work of yours to mention" if proof else
+              "no proof lines yet; drafts need three: see the build-profile skill", required=False)
     else:
         check("profile", False, f"{path} missing. Ask your agent to \"set up seek\", or see: seek setup")
     try:
@@ -229,19 +232,17 @@ def cmd_scan(args: argparse.Namespace) -> int:
     conn = db.connect()
     prof = profile_mod.load()
     sources = [s.strip() for s in args.sources.split(",") if s.strip()]
-    say, progress = _log(args), live.ScanProgress(sources)
-
-    def log(message: str) -> None:
-        say(message)
-        progress.note(message)
-
+    install_mod.first_seed(conn)      # a scan may be the first command ever run here
+    progress = live.ScanProgress(sources)
     try:
-        results = pipeline.scan(conn, prof, progress, yc_limit=args.yc_limit, max_age_days=args.max_age, log=log)
+        results = scan.scan(conn, prof, sources, yc_limit=args.yc_limit, max_age_days=args.max_age, log=_log(args),
+                            tell=progress.update)
     finally:
         progress.finish()
     floor = int((prof.get("targets") or {}).get("min_score") or 55)
     new_ids = [i for stats in results.values() for i in stats.get("new_ids", [])]
-    fresh = [j for j in report.list_jobs(conn, min_score=floor, limit=500) if j["id"] in set(new_ids)]
+    found = set(new_ids)
+    fresh = [j for j in report.list_jobs(conn, min_score=floor, limit=sys.maxsize) if j["id"] in found]
     lines = [f"{name}: " + (f"error: {s['error']}" if "error" in s else
                             f"{s['seen']} read, {s['kept']} matched, {s['new']} new"
                             + (f", {len(s['watched'])} company board(s) added to the watchlist" if s.get("watched") else "")
@@ -874,7 +875,7 @@ def build_parser() -> argparse.ArgumentParser:
     cmd.add_argument("values", nargs="*", help="fields, all optional: " + ", ".join(offers.FIELDS))
 
     cmd = add("scan", cmd_scan, "read job sources, score them against the profile and store the matches")
-    cmd.add_argument("--sources", default=",".join(pipeline.ALL_SOURCES), help="comma list: yc,hn,simplify,vc,boards")
+    cmd.add_argument("--sources", default=",".join(scan.ALL_SOURCES), help="comma list: yc,hn,simplify,vc,boards")
     cmd.add_argument("--yc-limit", type=int, default=250, help="how many YC companies to read, best fit first (0 = all)")
     cmd.add_argument("--max-age", type=int, default=45, help="ignore list entries older than this many days")
     cmd.add_argument("--limit", type=int, default=25, help="how many new matches to print")

@@ -17,12 +17,12 @@ Scanning is free: no keys, no credits.
    - Sources: `yc` (the 250 best-fitting hiring YC companies), `hn` (latest Who is Hiring
      thread), `simplify` (new-grad lists), `vc` (venture firms' portfolio boards), `boards`
      (watched company boards). Pick with `--sources yc,hn`.
-   - A cold scan takes about ten minutes, mostly YC pages and VC boards; later runs the same
-     day use the cache and take seconds. `--yc-limit 0` reads every hiring YC company (slow,
+   - A cold scan takes two to three minutes: the sources are read at the same time, each at the pace its
+     site allows. Matches are stored as they are found, so `seek jobs` and the page have some within
+     seconds. Later runs the same day use the cache. `--yc-limit 0` reads every hiring YC company (slow,
      rarely needed).
-   - If the `vc` line says no boards are watched, run `seek vcs seed` once.
    - The `vc` result may list `watched`: company boards it added to the watchlist because a
-     posting there matched. Mention them in one line; they are read from the next scan on.
+     posting there matched. Mention them in one line; they are read in the same scan.
    - The result has `new_match_count` and `new_matches`: postings stored for the first time
      at or above the profile's `min_score`.
 
@@ -63,7 +63,7 @@ Scanning is free: no keys, no credits.
   `jobs.accel.com`); `seek vcs list` shows the firms already read. If the command says the
   page is not a board it can read, watch the firm's companies one by one with `boards add`.
 - A role they found elsewhere: `seek add <posting-url>`, or
-  `seek add --company "<name>" --title "<role>" --url <link>` when the page cannot be read.
+  `seek add <link> --company "<name>" --title "<role>"` when the page cannot be read.
 - Results are off (wrong level, wrong city, noisy titles): ask, then change the target with
   `seek profile set <field.path> <value>`, which re-scores. Say what you changed and why.
 
