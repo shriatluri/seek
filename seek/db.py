@@ -220,7 +220,11 @@ def _migrate(conn: sqlite3.Connection) -> None:
     for table, column, declaration in _ADDED_COLUMNS:
         have = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
         if column not in have:
-            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {declaration}")
+            try:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {declaration}")
+            except sqlite3.OperationalError as err:     # another process opened the new database first
+                if "duplicate column" not in str(err):
+                    raise
     conn.commit()
 
 
