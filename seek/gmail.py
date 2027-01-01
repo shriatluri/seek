@@ -80,7 +80,7 @@ def begin(redirect_uri: str) -> str:
     client_id, _ = client()
     if not client_id:
         raise MailError("Gmail is not set up yet. Add SEEK_GOOGLE_CLIENT_ID and SEEK_GOOGLE_CLIENT_SECRET to .env "
-                        "(the README has the steps), then restart seek ui.")
+                        "(the README has the steps), then run: seek open")
     state = secrets.token_urlsafe(24)
     verifier = secrets.token_urlsafe(64)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode("ascii")).digest()).rstrip(b"=").decode("ascii")

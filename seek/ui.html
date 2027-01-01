@@ -313,7 +313,7 @@ async function act(action, options) {
     renew();
     toast(data.message, false, undo, why);
   } catch (err) {
-    toast(err instanceof TypeError ? "Could not reach seek. Is `seek ui` still running?" : err.message, true);
+    toast(err instanceof TypeError ? "Could not reach seek. Run `seek open` to start it again." : err.message, true);
   } finally {
     busy = false;
   }
@@ -331,7 +331,7 @@ async function refresh(quiet) {
     if (was && !S.setup) toast("You are set up. These are your matches.");
     else if (!quiet) toast("Up to date.");
   } catch (err) {
-    if (!quiet) toast("Could not reach seek. Is `seek ui` still running?", true);
+    if (!quiet) toast("Could not reach seek. Run `seek open` to start it again.", true);
   }
 }
 const typing = () => !!document.activeElement && ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName);
@@ -360,7 +360,7 @@ async function load(key) {
     const data = await (await fetch("/api/" + kind + "?id=" + id)).json();
     details.set(key, data.ok ? data : { error: data.error });
   } catch (err) {
-    details.set(key, { error: "Could not reach seek. Is `seek ui` still running?" });
+    details.set(key, { error: "Could not reach seek. Run `seek open` to start it again." });
   } finally {
     loading.delete(key);
   }
