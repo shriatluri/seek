@@ -28,11 +28,23 @@ a Hacker News comment, or any page that carries schema.org job data).
 **Finds jobs** from sources that need no login: Y Combinator company pages, the portfolio
 job boards of venture firms, the monthly Hacker News Who is Hiring thread, public new-grad
 lists, and the job boards of companies you choose to watch. Each posting gets a score from
-0 to 100 and the reasons for it. The company counts most (up to 40 points): who backs it,
-ranked S to F in `seek/investor_tiers.json`, plus its stage and size. Role, level, location,
-your interests and the posting's age make up the rest. The investor ranking is opinion; put
-your own in the profile (`targets.investor_tiers`), and name companies you want
-(`targets.companies`) to lift them.
+0 to 100 and the reasons for it. The company counts most (up to 60 points). Role, level,
+location, your interests and the posting's age make up the rest, and a wrong level or city
+costs more than any company can make up.
+
+**Judges the company** the way an early investor would, on six parts: investors (22), talent
+(22), product-market fit (18), numbers (16), upside left (14) and momentum (8). Each part is
+worked out from stored facts with a source, a date and who said it; nobody types a score.
+- What is unknown is left out, not counted as zero, and a little-known company is pulled
+  toward an average startup. Every score shows how much is known.
+- Facts fade: last year's revenue counts for less than last month's. A company's own claims
+  count for less than a third party's.
+- Upside is also a ceiling, so a famous company that is already worth billions cannot top the list.
+- `seek company research` lists the blind spots: companies that could rank high if looked up.
+
+Investors are ranked S to F in `seek/investor_tiers.json`. That ranking is opinion; put your own
+in the profile (`targets.investor_tiers`), and name companies you want (`targets.companies`) to
+lift them.
 
 **Finds the people.** In order: founders and the hiring manager named on a YC posting,
 contacts printed in the posting, addresses the company publishes on its own site, and
@@ -172,6 +184,9 @@ hosts block; `seek doctor` reports which you have. Without it, pattern addresses
 | `seek digest [--all]` | Markdown summary: new matches, in progress, follow-ups due |
 | `seek boards add "<company>"` | Watch a company's job board |
 | `seek vcs list` / `seek vcs add <host>` | The venture firms' portfolio boards being read |
+| `seek company show "<company>"` | How good it is, part by part, with the evidence |
+| `seek company research` / `facts "<company>" --file F` | Which companies to look up; store sourced facts |
+| `seek company refresh` | Re-read the free sources and judge every company again |
 | `seek company set-domain "<company>" <domain>` | Correct a wrong email domain |
 | `seek profile check` / `merge <file>` / `set <field> <value>` | See what the profile lacks; change it |
 | `seek rescore` | Re-score after editing the profile by hand |
@@ -215,6 +230,7 @@ seek/sources/    job sources (ATS boards, VC portfolio boards, YC, HN, new-grad 
 seek/people/     who to contact, and ranking them
 seek/emails/     patterns, DNS, the mail-server check, the provider waterfall
 seek/pipeline.py scan and reach
+seek/quality.py  how good a company is; seek/facts.py holds the sourced facts it reads
 seek/cli.py      the commands
 ```
 

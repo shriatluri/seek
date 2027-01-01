@@ -55,7 +55,7 @@ class ScoringTests(unittest.TestCase):
     def test_new_grad_startup_role_scores_high(self):
         score, reasons = self.score(title="Software Engineer, New Grad (2027)", investors=["Sequoia Capital"],
                                     team_size=8, description="We build agents for inference.")
-        self.assertGreaterEqual(score, 85)
+        self.assertGreaterEqual(score, 70)     # one great investor, and nothing else known about the company
         self.assertIn("level: new grad or early career", reasons)
 
     def test_seniority_words_are_hard_exclusions(self):
@@ -89,7 +89,7 @@ class ScoringTests(unittest.TestCase):
         self.assertGreater(none, one)
         self.assertGreater(one, two)
         self.assertEqual(two, silent)
-        self.assertEqual(two - three, 31)
+        self.assertEqual(two - three, 34)
 
     def test_level_hint_is_read_without_context_words(self):
         self.assertGreater(self.score(level_hint="Any (new grads ok)")[0], self.score(level_hint="6+ years")[0])
@@ -109,8 +109,8 @@ class ScoringTests(unittest.TestCase):
         fresh = self.score(posted_at=posted(2))[0]
         quarter, _ = self.score(posted_at=posted(120), last_seen=posted(40))
         stale, reasons = self.score(posted_at=posted(700), last_seen=posted(40))
-        self.assertEqual(fresh - quarter, 15)
-        self.assertEqual(fresh - stale, 30)
+        self.assertEqual(fresh - quarter, 10)
+        self.assertEqual(fresh - stale, 25)
         self.assertIn("posted over a year ago and no longer listed", reasons)
         closed, _ = self.score(posted_at=posted(700), last_seen=posted(1), active=0)
         self.assertEqual(closed, stale)
@@ -122,7 +122,7 @@ class ScoringTests(unittest.TestCase):
             return (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
         undated = self.score()[0]
         evergreen, reasons = self.score(posted_at=posted(200), last_seen=posted(1), active=1)
-        self.assertEqual(undated - evergreen, 3)          # it only misses the small credit for being new
+        self.assertEqual(undated - evergreen, 2)          # it only misses the small credit for being new
         self.assertIn("open for 6 months and still listed", reasons)
         just_scanned, _ = self.score(posted_at=posted(200))     # straight from a source, not stored yet
         self.assertEqual(just_scanned, evergreen)
@@ -130,10 +130,9 @@ class ScoringTests(unittest.TestCase):
     def test_many_open_roles_for_the_team_size_counts_as_growth(self):
         quiet = self.score(team_size=80, open_roles=3)[0]
         fast, reasons = self.score(team_size=80, open_roles=40)
-        self.assertEqual(fast - quiet, 4)
+        self.assertGreater(fast, quiet)
         self.assertIn("hiring fast: 40 open roles for a team of 80", reasons)
-        unknown_size, reasons = self.score(open_roles=16)
-        self.assertEqual(unknown_size - self.score()[0], 2)
+        _, reasons = self.score(open_roles=16)
         self.assertIn("hiring: 16 open roles", reasons)
 
     def test_a_company_the_person_named_ranks_higher(self):

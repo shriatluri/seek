@@ -6,7 +6,7 @@ import sqlite3
 from typing import Any, Callable, Dict, Iterable, List, Optional
 
 from . import company as company_mod
-from . import config, db, http, outreach, report
+from . import config, db, facts, http, outreach, quality, report
 from .emails import waterfall
 from .people import finder, pick_targets, rank_for_job
 from .profile import dedup_key, score_job
@@ -14,7 +14,7 @@ from .sources import ats, hn, posting, simplify, vc, yc
 from .util import company_key, domain_of, now_iso
 
 Log = Optional[Callable[[str], None]]
-STORE_MIN = 40
+STORE_MIN = 40         # low on purpose: a fitting role at a company nobody has looked up yet must still be stored
 ALL_SOURCES = ("yc", "hn", "simplify", "vc", "boards")  # vc before boards: it adds boards to read
 VC_HYDRATE_CAP = 120    # postings per VC scan whose description is fetched from the company's board
 AUTO_WATCH_MAX = 25     # company boards one VC scan may add to the watchlist
@@ -29,6 +29,8 @@ def _score_view(job: Dict[str, Any]) -> Dict[str, Any]:
         row = company_mod.yc_lookup(job.get("company_name") or "")
         if row and hints.get("domain") and row.get("website") and domain_of(row["website"]) != hints["domain"]:
             row = None  # same name, different company
+        if row and row.get("status") == "Inactive":
+            row = None  # a closed company is not hiring, so this is another one with its name
         if row:
             hints = job["company"] = dict(hints)
             hints.setdefault("yc_slug", row.get("slug"))
@@ -37,7 +39,8 @@ def _score_view(job: Dict[str, Any]) -> Dict[str, Any]:
                 if row.get(key):
                     hints.setdefault(key, row[key])
             if isinstance(row.get("team_size"), int):
-                hints.setdefault("team_size", row["team_size"])
+                if not hints.get("team_size"):
+                    hints["team_size"], hints["team_size_source"] = row["team_size"], "yc"
             hints.setdefault("tags", row.get("tags") or [])
     view = dict(job)
     view["company"] = job.get("company_name")
@@ -86,6 +89,10 @@ def store_job(conn: sqlite3.Connection, job: Dict[str, Any], score: int, reasons
     company_id = db.upsert_company(conn, job["company_name"], **hints)
     if investors:
         db.add_investors(conn, company_id, investors)
+    if isinstance(hints.get("team_size"), int) and hints["team_size"] > 0:
+        # The companies table keeps the first size it was given; the dated readings show the trend.
+        source = "yc" if job["source"] == "yc" else hints.get("team_size_source") or "vc_boards"
+        facts.add_history(conn, company_id, "team_size", hints["team_size"], source)
     saved = db.upsert_job(
         conn, job["uid"], job["source"], company_id,
         title=job["title"], url=job.get("url"), apply_url=job.get("apply_url"), location=job.get("location"),
@@ -110,21 +117,31 @@ def ingest(conn: sqlite3.Connection, raw_jobs: Iterable[Dict[str, Any]], profile
     """Score postings and store the ones worth keeping. Returns counts and the ids of new matches."""
     stats: Dict[str, Any] = {"seen": 0, "kept": 0, "new": 0, "new_ids": []}
     hydrated = 0
+    targets = profile.get("targets") or {}
+    stored = quality.Stored(conn)
+
+    def score(job: Dict[str, Any]) -> Any:
+        view = _score_view(job)
+        known = stored.by_key.get(company_key(job["company_name"]))
+        if known:    # a company already stored is judged on everything known about it
+            view["judge"] = lambda: stored.judge(known, targets, view)
+        return score_job(view, profile)
+
     for job in raw_jobs:
         stats["seen"] += 1
         if not job.get("company_name") or not job.get("title"):
             continue
-        score, reasons = score_job(_score_view(job), profile)
-        if score < store_min and not force:
+        points, reasons = score(job)
+        if points < store_min and not force:
             continue
         if _can_hydrate(job) and hydrated < hydrate_cap:
             hydrated += 1
             _hydrate(job)
-            score, reasons = score_job(_score_view(job), profile)
-            if score < store_min and not force:
+            points, reasons = score(job)
+            if points < store_min and not force:
                 continue
         try:
-            saved = store_job(conn, job, score, reasons)
+            saved = store_job(conn, job, points, reasons)
         except ValueError:
             continue
         stats["kept"] += 1
@@ -197,6 +214,8 @@ def scan(conn: sqlite3.Connection, profile: Dict[str, Any], sources: Iterable[st
     if any("error" not in stats for stats in results.values()):
         # One pass over everything stored, so a posting's score does not depend on which source
         # saw it last (a company's investors and stage arrive from VC boards, after its postings).
+        facts.gather_directory(conn)
+        facts.record_boards(conn)
         rescore(conn, profile)
     db.kv_set(conn, "last_scan", now_iso())
     conn.commit()
@@ -292,17 +311,19 @@ def _scan_boards(conn: sqlite3.Connection, profile: Dict[str, Any], say: Callabl
     return total
 
 
-def rescore(conn: sqlite3.Connection, profile: Dict[str, Any]) -> int:
-    """Re-run scoring over every stored posting. Use after editing profile.json."""
+def rescore(conn: sqlite3.Connection, profile: Dict[str, Any], company_id: Optional[int] = None) -> int:
+    """Judge every stored company again, then re-run scoring over its postings (or one company's).
+
+    Use after editing profile.json or storing facts. Reads only the database. Returns how many
+    postings changed.
+    """
     changed = 0
-    open_roles = {f"{b['ats']}:{b['token']}".lower(): b["last_count"]
-                  for b in db.rows(conn, "SELECT ats, token, last_count FROM boards WHERE last_count IS NOT NULL")}
-    for job in db.rows(conn, db.JOB_SELECT):
-        company = db.get_company(conn, job["company_id"]) or {}
-        view = dict(job)
-        view["open_roles"] = open_roles.get(":".join((job["uid"] or "").split(":")[:2]).lower())
-        view["tags"] = json.loads(company["tags"]) if company.get("tags") else []
-        view["investors"] = json.loads(job["investors"]) if job.get("investors") else []
+    judged = quality.refresh(conn, profile, company_id)
+    where, args = (" WHERE j.company_id = ?", [company_id]) if company_id else ("", [])
+    tags = {row["id"]: row["tags"] for row in db.rows(conn, "SELECT id, tags FROM companies")}
+    for job in db.rows(conn, db.JOB_SELECT + where, args):
+        view = dict(job, judge=lambda: judged[job["company_id"]])
+        view["tags"] = json.loads(tags[job["company_id"]]) if tags.get(job["company_id"]) else []
         score, reasons = score_job(view, profile)
         if score != job["score"] or json.dumps(reasons) != job.get("reasons"):
             conn.execute("UPDATE jobs SET score = ?, reasons = ? WHERE id = ?", (score, json.dumps(reasons), job["id"]))
@@ -334,7 +355,9 @@ def add_posting(conn: sqlite3.Connection, profile: Dict[str, Any], url: Optional
         if row and row.get("domain") != job["company"]["domain"]:
             company_mod.set_domain(conn, row, job["company"]["domain"])
     conn.commit()
-    return {"id": saved["id"], "created": saved["created"], "score": score, "reasons": reasons}
+    rescore(conn, profile, db.get_job(conn, saved["id"])["company_id"])
+    job = db.get_job(conn, saved["id"])
+    return {"id": saved["id"], "created": saved["created"], "score": job["score"], "reasons": json.loads(job["reasons"])}
 
 
 def ensure_description(conn: sqlite3.Connection, job: Dict[str, Any]) -> Dict[str, Any]:

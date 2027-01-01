@@ -9,7 +9,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from . import __version__, company as company_mod
-from . import config, db, gmail, http, outreach, pipeline, profile as profile_mod, profile_doc, report, track, ui
+from . import config, db, facts as facts_mod, gmail, http, outreach, pipeline, profile as profile_mod, profile_doc
+from . import quality, report, track, ui
 from .emails import dns, smtp, waterfall
 from .people import PERSON_ROLE_HELP, classify_title, finder, rank_for_job
 from .sources import ats, vc
@@ -488,8 +489,33 @@ def cmd_track(args: argparse.Namespace) -> int:
     return 0
 
 
+def _parsed(company: Dict[str, Any]) -> Dict[str, Any]:
+    """A company row with its assessment as an object, not a string of JSON."""
+    return dict(company, assessment=json.loads(company["assessment"]) if company.get("assessment") else None)
+
+
 def cmd_company(args: argparse.Namespace) -> int:
     conn = db.connect()
+    if args.action == "research":
+        prof = profile_mod.load()
+        found = quality.to_research(conn, prof, limit=args.limit, fresh_days=args.fresh_days)
+        lines = [f"{clip(r['company'], 26):<26} {r['best_posting']:>3} now, could be {r['could_be']:>3}   {r['coverage']:>4.0%} known   "
+                 f"missing: {', '.join(r['unknown']).lower() or 'depth'}"
+                 + (f"   (last researched {r['last_researched']})" if r["last_researched"] else "") for r in found]
+        text = "\n".join(lines) if lines else "Nothing needs research: every company near the top is known or was researched lately."
+        _out(args, found, text)
+        return 0
+    if args.action == "refresh":
+        prof = profile_mod.load()
+        directory = facts_mod.gather_directory(conn)
+        boards = facts_mod.record_boards(conn)
+        changed = pipeline.rescore(conn, prof)
+        _out(args, {"directory": directory, "boards": boards, "rescored": changed},
+             f"Read {directory['read']} YC directory entries ({directory['unmatched']} were another company with the same "
+             f"name and were cleared) and {boards} board counts. {changed} posting(s) re-scored.")
+        return 0
+    if not args.company:
+        raise SystemExit(f"usage: seek company {args.action} <company>")
     found = db.find_company(conn, args.company)
     if found is None:
         raise SystemExit(f"No company matching '{args.company}'.")
@@ -498,15 +524,44 @@ def cmd_company(args: argparse.Namespace) -> int:
             raise SystemExit("usage: seek company set-domain <company> <domain>")
         company_mod.set_domain(conn, found, args.value)
         found = db.get_company(conn, found["id"])
-        _out(args, found, f"{found['name']}: email domain set to {found['domain']}.")
+        _out(args, _parsed(found), f"{found['name']}: email domain set to {found['domain']}.")
+        return 0
+    if args.action in ("facts", "drop-fact"):
+        if args.action == "facts":
+            if not args.file:
+                raise SystemExit('usage: seek company facts "<company>" --file facts.json   (use - for standard input)')
+            try:
+                raw = facts_mod.parse_file(sys.stdin.read() if args.file == "-" else Path(args.file).read_text(encoding="utf-8"))
+            except (OSError, ValueError) as err:
+                raise SystemExit(f"Could not read {args.file}: {err}")
+            clean, problems = facts_mod.validate(raw, found)
+            if problems:
+                raise SystemExit("Nothing was stored. Fix these and run it again:\n" + "\n".join(f"  - {p}" for p in problems))
+            facts_mod.add_researched(conn, found["id"], clean)
+            done = f"Stored {len(clean)} fact(s) about {found['name']}."
+        else:
+            if not (args.value or "").isdigit() or not facts_mod.remove(conn, found["id"], int(args.value)):
+                raise SystemExit("usage: seek company drop-fact <company> <fact id>   (ids of researched facts are in: seek company show)")
+            done = f"Dropped fact #{args.value} about {found['name']}."
+        pipeline.rescore(conn, profile_mod.load(), found["id"])
+        found = _parsed(db.get_company(conn, found["id"]))
+        _out(args, {"company": found["name"], "assessment": found["assessment"]},
+             f"{done}\n{report.assessment_line(found['assessment'])}\n{found['assessment']['verdict']}")
         return 0
     people = db.people_for_company(conn, found["id"])
-    lines = [f"{found['name']}  (#{found['id']})",
-             f"domain: {found.get('domain') or 'not resolved'} (source: {found.get('domain_source') or 'none'})",
-             f"mail: {found.get('mx_provider') or 'not checked'} · pattern: {found.get('email_pattern') or 'unknown'} "
-             f"· accepts all: {'unknown' if found.get('accept_all') is None else bool(found['accept_all'])}",
-             "", "People:"] + _people_lines(people)
-    _out(args, {"company": found, "people": people}, "\n".join(lines))
+    found = _parsed(found)
+    stored = facts_mod.for_company(conn, found["id"])
+    researched = [f for f in stored if f["origin"] == "research"]
+    lines = [f"{found['name']}  (#{found['id']})"] + report.assessment_lines(found["assessment"])
+    if researched:
+        lines += ["", "Researched facts:"]
+        lines += [f"  #{f['id']:<5} {f['metric']:<16} {f['fact_date'] or 'undated':<10}  {clip(f['text'], 110)}" for f in researched]
+    lines += ["", f"domain: {found.get('domain') or 'not resolved'} (source: {found.get('domain_source') or 'none'})",
+              f"mail: {found.get('mx_provider') or 'not checked'} · pattern: {found.get('email_pattern') or 'unknown'} "
+              f"· accepts all: {'unknown' if found.get('accept_all') is None else bool(found['accept_all'])}",
+              "", "People:"] + _people_lines(people)
+    _out(args, {"company": found, "people": people, "facts": stored,
+                "history": facts_mod.history_for(conn, found["id"])}, "\n".join(lines))
     return 0
 
 
@@ -761,10 +816,17 @@ def build_parser() -> argparse.ArgumentParser:
     cmd.add_argument("jobs", nargs="+")
     cmd.add_argument("--note")
 
-    cmd = add("company", cmd_company, "show a company's mail facts and people, or correct its domain")
-    cmd.add_argument("action", choices=("show", "set-domain"))
-    cmd.add_argument("company", help="name, id or domain")
-    cmd.add_argument("value", nargs="?", help="the domain, for set-domain")
+    cmd = add("company", cmd_company, "show how good a company is and why, store facts about it, or correct its domain")
+    cmd.add_argument("action", choices=("show", "research", "facts", "drop-fact", "refresh", "set-domain"),
+                     help="show <company>: the assessment with its evidence, mail facts and people | research: which "
+                          "companies most need looking up | facts <company> --file F: check and store sourced facts | "
+                          "drop-fact <company> <id> | refresh: re-read the free sources for every company | "
+                          "set-domain <company> <domain>")
+    cmd.add_argument("company", nargs="?", help="name, id or domain")
+    cmd.add_argument("value", nargs="?", help="the domain for set-domain, the fact id for drop-fact")
+    cmd.add_argument("--file", help="JSON file of facts, or - for standard input")
+    cmd.add_argument("--limit", type=int, default=20, help="how many companies research lists")
+    cmd.add_argument("--fresh-days", type=int, default=60, help="research skips companies looked up within this many days")
 
     cmd = add("boards", cmd_boards, "manage the company job boards read on every scan")
     cmd.add_argument("action", choices=("list", "seed", "add", "remove", "detect"))
