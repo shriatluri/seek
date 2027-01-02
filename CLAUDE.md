@@ -71,6 +71,8 @@ purpose; `seek show <id> --json` and `seek context <id>` carry the full text.
 - `seek/live.py` keeps the page running in the background (`seek open`) and passes a scan's progress to it
   through `data/scan.json`. Until a few matches are in, or `last_scan` is set, the page shows the setup steps. An open page asks
   `/api/progress` every few seconds, so keep that cheap; it reloads when `ui.mark` changes.
+- `seek/autostart.py` has macOS run `seek open` once at login (`seek autostart on`). It starts the same server and must not
+  become a second way to keep one alive: `live.start` replaces an old server, and a keep-alive would fight it.
 - `seek/offers.py` holds offers in hand. They are private: they change no score, the page is sent no amount
   until one is opened, a snapshot leaves them out, and `seek draft` refuses a text that repeats an amount.
   Every field is optional; do not make one required.
