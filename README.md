@@ -48,6 +48,7 @@ It puts seek in `~/.seek`, links the command at `~/.local/bin/seek`, and adds ei
 | | |
 |---|---|
 | `seek` or `seek open` | Open your page. It keeps running in the background; `seek open --stop` ends it |
+| `seek autostart on` | Have the page running each time you log in to your Mac, so a bookmark is enough. `off` ends that |
 | `seek install codex` | Add the skills to one more agent. `seek install --list` shows the names |
 | `seek install --dir FOLDER` | The skills folder of any other agent that reads `SKILL.md` files |
 | `seek install --remove` | Take the skills and the command out. Your profile and data stay in `~/.seek` |
