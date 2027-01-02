@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to find startup jobs with Claude Code, Codex or Cursor</title>
+<meta name="description" content="Have your coding agent read 70 venture firms&#39; job boards, Y Combinator and Hacker News, rank the startups, and find who to write to. Free, and on your computer.">
+<link rel="canonical" href="https://get-seek.vercel.app/guide">
+<meta property="og:title" content="How to find startup jobs with your coding agent">
+<meta property="og:description" content="Where it looks, how it ranks a startup, who it finds, and what it does not do.">
+<meta property="og:url" content="https://get-seek.vercel.app/guide">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://get-seek.vercel.app/share.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="geist.woff2" as="font" type="font/woff2" crossorigin>
+<script src="theme.js"></script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 3a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15zM16 16l5 5M7.5 9h6M7.5 12.5h3.5"/></svg>seek</a>
+  <nav>
+    <a href="/guide">Guide</a>
+    <a href="/who">Who it is for</a>
+    <a href="https://github.com/shriatluri/seek">GitHub</a>
+    <button class="icon" id="theme" type="button" aria-label="Switch between light and dark">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path class="sun" d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/><path class="moon" d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>
+    </button>
+  </nav>
+</header>
+
+<main class="personas guide">
+  <h1>Find startup jobs with your coding agent</h1>
+  <p class="lede">Startup openings are spread over investors’ job boards, company pages and Hacker News. seek is a free, open-source tool that has Claude Code, Codex, Cursor or Gemini CLI read them for you, and bring back the few that fit.</p>
+
+  <h2>Start</h2>
+  <p>Run this in a terminal on macOS or Linux (on Windows, in WSL). It needs git and Python 3.9 or later.</p>
+  <p><code>curl -fsSL https://get-seek.vercel.app/install | sh</code></p>
+  <p>Already talking to your agent? Say: “Install seek from get-seek.vercel.app and set it up for me.” It asks for your resume and what you want, then starts looking. The first matches show up in seconds, and the whole first scan takes two to three minutes.</p>
+
+  <h2>What to ask it</h2>
+  <ul>
+    <li>“Find me new grad engineering jobs in New York or San Francisco.”</li>
+    <li>“Is this company any good?”</li>
+    <li>“Who do I contact about this one?”</li>
+    <li>“Pick me a few every weekday morning.”</li>
+  </ul>
+
+  <h2>Where it looks</h2>
+  <ul>
+    <li>The job boards of 70 venture firms, which list openings at the startups they back.</li>
+    <li>Y Combinator’s company pages.</li>
+    <li>The monthly “Who is hiring?” thread on Hacker News.</li>
+    <li>The job pages of 93 startups to begin with, and any you add.</li>
+    <li>Public lists of new grad jobs.</li>
+  </ul>
+
+  <h2>How it ranks a startup</h2>
+  <p>Each opening gets a score out of 100, and the company is worth up to 60 of it. seek looks at a startup the way an early investor would: who backs it, who works there, whether customers want it, its numbers, its momentum, and how much upside is left. So a famous company already worth billions cannot top the list.</p>
+  <p>Every fact has a source and a date. What is not known is left out, not counted as zero, and the page says how much is known. A level or city that does not fit you costs more than a great company can make up.</p>
+
+  <h2>How it finds who to write to</h2>
+  <p>It looks for the founder, hiring manager or recruiter behind the opening and a work address for them, then says how sure it is: published, verified, or only likely. It drafts a short first note from your own experience. You read it, change it and send it yourself.</p>
+
+  <h2>What it does not do</h2>
+  <p>It does not fill in applications, write a new resume for each job, or send anything on its own. If you want to apply to hundreds of jobs at once, this is the wrong tool. It is made for writing to a few people at startups you would be glad to join.</p>
+
+  <h2>Questions</h2>
+  <h3>Is it free?</h3>
+  <p>Yes. It is open source under the MIT license, and needs no account and no API keys. Your coding agent runs on your own plan.</p>
+  <h3>Where does my resume go?</h3>
+  <p>Into files on your computer. There is no seek server. Your coding agent reads your profile to help you, so its maker’s privacy terms apply to what it reads.</p>
+  <h3>Do I have to be an engineer?</h3>
+  <p>No. It also looks for design, marketing, sales, operations and customer success roles, at any level. You do need a coding agent.</p>
+  <h3>Is this SEEK, the job site in Australia?</h3>
+  <p>No. This is a separate open-source project, with no connection to it.</p>
+
+  <div class="end">
+    <p class="lede">Watch it work with sample people first.</p>
+    <div class="install">
+      <code>seek demo maya</code>
+      <a class="btn" href="/">Get seek</a>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <p><a href="/who">Who it is for</a></p>
+  <p><a href="https://github.com/shriatluri/seek">Source and full README</a></p>
+</footer>
+</body>
+</html>
