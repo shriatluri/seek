@@ -61,7 +61,7 @@ _NEW_GRAD = re.compile(
 )
 _INTERN = re.compile(r"(?i)\b(intern|interns|internship|co-?op|apprentice\w*|working student)\b")
 _ABROAD = re.compile(
-    r"(?i)\b(india|canada|europe|emea|apac|latam|uk|united kingdom|london|berlin|germany|france|paris|"
+    r"(?i)\b(india|canada|europe|emea|apac|latam|latin america|south america|central america|uk|united kingdom|london|berlin|germany|france|paris|"
     r"amsterdam|netherlands|munich|hamburg|barcelona|madrid|lisbon|milan|italy|vienna|austria|prague|warsaw|krakow|"
     r"copenhagen|denmark|oslo|norway|helsinki|finland|bucharest|romania|tallinn|estonia|istanbul|turkey|taipei|taiwan|"
     r"shanghai|beijing|shenzhen|hong kong|bangkok|thailand|vietnam|jakarta|indonesia|manila|philippines|mumbai|delhi|"
@@ -70,9 +70,17 @@ _ABROAD = re.compile(
     r"australia|sydney|brazil|mexico|toronto|vancouver|montreal|bangalore|bengaluru|hyderabad|cet|gmt|"
     r"switzerland|zurich|sweden|stockholm|china|korea|seoul|dubai|uae|africa|asia)\b")
 _HOME = re.compile(
-    r"(?i)\b(us|usa|u\.s\.|united states|americas?|amer|north america|worldwide|global|anywhere|"
+    r"(?i)\b(us|usa|u\.s\.|united states|(?<!latin )(?<!south )(?<!central )americas?|amer|north america|worldwide|global|anywhere|"
     r"san francisco|sf|bay area|new york|nyc|seattle|boston|austin|los angeles|chicago|denver|"
     r"[a-z .]+, (?:ca|ny|wa|tx|ma|co|il))\b")
+# Two-letter country codes, in capitals and standing alone between separators: "Remote - MX", "Lisbon, PT". Codes that
+# are a US state's too (CA, CO, IN, DE ...) are left out, because "Remote, CO" is Colorado.
+_COUNTRY = re.compile(
+    r"(?:^|[(,;/|–-]\s*|(?i:\bremote)\s+)"
+    r"(?:AE|AT|AU|BE|BG|BO|BR|CH|CL|CN|CR|CZ|DK|EC|EE|EG|ES|EU|FI|FR|GB|GR|GT|HK|HN|HR|HU|IE|JP|KE|KR|LT|LU|LV|MX|"
+    r"NG|NI|NL|NO|NZ|PE|PH|PK|PL|PT|PY|RO|RS|SE|SG|SI|SK|SV|TH|TR|TW|UA|UK|UY|VE|VN|ZA)(?=\s*(?:$|[),;/|–-]))")
+# Y Combinator writes countries this way, and there the shared codes are countries too: "IN / Remote (IN)" is India.
+_YC_REMOTE = re.compile(r"(?:^|/ )([A-Z]{2}) / (?:.* / )?Remote \((?:[A-Z]{2}; )*\1\b")
 _YEARS = re.compile(r"(?i)(\d{1,2})\s*\+?\s*(?:-|to|–)?\s*(?:\d{1,2})?\s*\+?\s*(?:years|yrs)")
 
 
@@ -122,6 +130,11 @@ def dedup_key(company: str, title: str) -> str:
     cleaned = re.sub(r"[^a-z0-9+#]+", " ", cleaned)
     cleaned = re.sub(r"\b(remote|hybrid|onsite|on site|usa|us|sf|nyc|new york|san francisco|bay area)\b", " ", cleaned)
     return company_key(company) + "|" + " ".join(cleaned.split())
+
+
+def _is_abroad(location: str) -> bool:
+    """True when every place named is outside the US, as far as its words and country codes say."""
+    return not _HOME.search(location) and bool(_ABROAD.search(location) or _COUNTRY.search(location) or _YC_REMOTE.search(location))
 
 
 def score_job(job: Dict[str, Any], profile: Dict[str, Any]) -> Tuple[int, List[str]]:
@@ -220,7 +233,7 @@ def score_job(job: Dict[str, Any], profile: Dict[str, Any]) -> Tuple[int, List[s
     location = (job.get("location") or "").lower()
     remote = bool(job.get("remote")) or "remote" in location
     matched = next((loc for loc in targets.get("locations", []) if _word_in(loc, location)), None)
-    abroad = bool(_ABROAD.search(location)) and not _HOME.search(location)
+    abroad = _is_abroad(job.get("location") or "")
     if abroad and targets.get("us_only", True) and (matched is None or matched.lower() == "remote"):
         score -= 30
         reasons.append(f"location: {job.get('location')} (outside the US)")
