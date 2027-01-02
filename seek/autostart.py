@@ -45,20 +45,27 @@ def _job() -> Dict[str, Any]:
             "StandardOutPath": log, "StandardErrorPath": log}
 
 
+def works_here() -> bool:
+    return sys.platform == "darwin"
+
+
 def status(home: Optional[Path] = None) -> Dict[str, Any]:
     """Whether it is on, and which copy of seek it opens. Turned off in System Settings counts as off."""
     try:
         command = plistlib.loads(_file(home).read_bytes())["ProgramArguments"][0]
     except (OSError, ValueError, KeyError, IndexError, TypeError, plistlib.InvalidFileException):
         return {"on": False, "command": None, "blocked": False}
-    blocked = any(LABEL in line and ("=> disabled" in line or "=> true" in line)
-                  for line in _launchctl("print-disabled", _domain()).stdout.splitlines())
+    try:
+        said = _launchctl("print-disabled", _domain()).stdout
+    except (OSError, subprocess.SubprocessError):
+        said = ""       # the page asks this often and must not fail over it
+    blocked = any(LABEL in line and ("=> disabled" in line or "=> true" in line) for line in said.splitlines())
     return {"on": not blocked, "command": command, "blocked": blocked}
 
 
 def turn_on(home: Optional[Path] = None) -> Dict[str, Any]:
     """Set it up and run it once now, so what does not work shows today and not at the next login."""
-    if sys.platform != "darwin":
+    if not works_here():
         raise ValueError("this works on a Mac only. Elsewhere, have your login run: seek open")
     path = _file(home)
     path.parent.mkdir(parents=True, exist_ok=True)

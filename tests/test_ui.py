@@ -8,7 +8,7 @@ from unittest import mock
 
 from tests import support
 from tests.support import PROFILE_WITH_EMAIL as PROFILE, seed
-from seek import db, ui
+from seek import autostart, db, live, ui
 
 class StateTests(unittest.TestCase):
     def setUp(self):
@@ -110,6 +110,48 @@ class ApplyTests(unittest.TestCase):
                 ui.apply(self.conn, action)
         self.assertEqual(self.job("strong")["status"], "new")
         self.assertEqual(db.one(self.conn, "SELECT status FROM outreach")["status"], "drafted")
+
+
+class TourAndSettings(unittest.TestCase):
+    def setUp(self):
+        self.conn = support.fresh_db()
+        seed(self.conn)
+        db.kv_set(self.conn, "last_scan", "2027-01-01T00:00:00Z")
+
+    def state(self, **more):
+        return ui.state(self.conn, PROFILE, PROFILE, **more)
+
+    def test_the_tour_is_offered_once_on_the_first_dashboard(self):
+        self.assertTrue(self.state()["tour"])
+        self.assertIn("Settings", ui.apply(self.conn, {"kind": "tour_seen"})["message"])
+        self.assertFalse(self.state()["tour"])
+
+    def test_it_waits_for_setup_and_stays_out_of_a_demo_and_a_snapshot(self):
+        self.assertFalse(self.state(full=True)["tour"])
+        with mock.patch.object(ui, "_setup", lambda *args: {"say": "", "lacks": []}):
+            self.assertFalse(self.state()["tour"])
+        db.kv_set(self.conn, "demo", "1")
+        self.assertFalse(self.state()["tour"])
+
+    def test_a_snapshot_does_not_say_where_the_data_is(self):
+        self.assertIsNone(self.state(full=True)["settings"])
+        self.assertTrue(self.state()["settings"]["data_dir"])
+
+    def test_starting_at_login_is_turned_on_and_off_from_the_page(self):
+        done = []
+        with mock.patch.object(autostart, "turn_on", lambda: done.append("on")), \
+                mock.patch.object(autostart, "turn_off", lambda: done.append("off")):
+            ui.apply(self.conn, {"kind": "autostart", "on": True})
+            ui.apply(self.conn, {"kind": "autostart", "on": False})
+            for bad in (None, 1, "true"):
+                with self.assertRaises(ValueError):
+                    ui.apply(self.conn, {"kind": "autostart", "on": bad})
+        self.assertEqual(done, ["on", "off"])
+
+    def test_it_says_when_another_copy_of_seek_is_the_one_that_starts(self):
+        for command, other in ((str(live.COMMAND), None), ("/elsewhere/bin/seek", "/elsewhere/bin/seek")):
+            with mock.patch.object(autostart, "status", lambda: {"on": True, "command": command, "blocked": False}):
+                self.assertEqual(self.state()["settings"]["autostart"]["other"], other)
 
 
 class PageTests(unittest.TestCase):
