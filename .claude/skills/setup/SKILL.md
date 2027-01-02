@@ -76,8 +76,9 @@ Everything you need is on this page: do not read seek's code or other files to w
 5. **Hand over.** When the scan is done, name the best three matches, each with why it fits and one honest
    doubt, as the `find-jobs` skill says, and ask if the order looks right. If not, fix the targets. Then
    close with what they can do, in a few lines:
-   - On the page: shortlist what they like, skip what they don't. `seek` in a terminal, or asking you to
-     "open seek", brings it back.
+   - On the page: a short tour shows where to click. Shortlist what they like, skip what they don't.
+     `seek` in a terminal, or asking you to "open seek", brings it back. On a Mac, Settings on the page can
+     have it start at login; that is theirs to turn on.
    - To you: "find me jobs", "how good is <company>", "who do I contact about <posting>".
    - One offer, not done unasked: your own picks every weekday morning (the `live-rankings` skill), if you
      can run on a schedule.
