@@ -96,6 +96,15 @@ class ScoringTests(unittest.TestCase):
         self.assertEqual(profile.min_years_required("3+ years", need_context=False), 3)
         self.assertIsNone(profile.min_years_required("Founded 10 years ago, we ship fast."))
 
+    def test_country_codes_are_read_and_states_are_not_mistaken_for_them(self):
+        for place in ("Remote - MX", "Remote, EU", "Remote (MX; CO)", "KR", "IN / Remote (IN)", "TW / VN / Remote (TW; VN)",
+                      "Lisbon, PT", "Remote · Latin America only"):
+            self.assertTrue(profile._is_abroad(place), place)
+        for place in ("Remote", "Remote, CO", "Indianapolis, IN / Remote", "Wilmington, DE", "Remote - CA; Remote - TX", "North America",
+                      "San Francisco, CA, US / Remote (US; CA; MX)", "Los Angeles, CA (MUST BE BASED IN LA)", "Remote-NO travel"):
+            self.assertFalse(profile._is_abroad(place), place)
+        self.assertLess(self.score(location="Remote - MX")[0], self.score(location="Remote - US")[0])
+
     def test_location_outside_the_us_is_penalized(self):
         home = self.score(location="Remote (US)")[0]
         abroad = self.score(location="REMOTE (India)")[0]
