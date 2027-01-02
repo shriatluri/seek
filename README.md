@@ -4,7 +4,7 @@ Your coding agent finds you a startup job: openings that fit you, how good each 
 first draft. For engineering, design, marketing, sales, operations and customer success, at any level of experience.
 Nothing goes out unless you press Send on that one message.
 
-[seek-pi.vercel.app](https://seek-pi.vercel.app)
+[get-seek.vercel.app](https://get-seek.vercel.app)
 
 ![The page after a first scan, with sample data](personas/maya-new-grad-engineer/page.webp)
 
