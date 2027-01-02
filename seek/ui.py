@@ -3,7 +3,7 @@
 `seek ui` serves it on 127.0.0.1. It records a posting's status and what happened to a message
 (through seek/track.py), saves an edited draft, and, once the operator has linked their Gmail
 account, sends one draft per press of Send (through seek/sending.py, which holds the rules a
-message must pass). `seek ui --export FILE` writes the same page as a read-only snapshot. The
+message must pass). Settings turns starting at login on and off (seek/autostart.py). `seek ui --export FILE` writes the same page as a read-only snapshot. The
 profile is shown, not edited. An offer letter dropped on the page is kept in data/offers/ for the
 operator's agent to read (seek/offers.py); the page never reads it and is not told an offer's amounts
 until the operator asks to see them.
@@ -34,7 +34,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from contextlib import closing
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import config, db, gmail, install, live, outreach as outreach_mod, profile as profile_mod, profile_doc
+from . import autostart, config, db, gmail, install, live, outreach as outreach_mod, profile as profile_mod, profile_doc
 from . import offers, picks, report, sending, track
 from .util import age_label, days_since, now_iso, today
 
@@ -148,6 +148,7 @@ def state(conn: sqlite3.Connection, profile: Optional[Dict[str, Any]] = None, ra
     counts = {status: 0 for status in db.JOB_STATUSES}
     for row in db.rows(conn, "SELECT status, COUNT(*) AS n FROM jobs GROUP BY status"):
         counts[row["status"]] = row["n"]
+    setup, sample = _setup(conn, raw_profile, fresh), bool(db.kv_get(conn, "demo"))
     totals = db.one(conn, "SELECT COUNT(*) AS total, SUM(active) AS open FROM jobs") or {}
 
     return {
@@ -155,9 +156,11 @@ def state(conn: sqlite3.Connection, profile: Optional[Dict[str, Any]] = None, ra
         "today": today(),
         "last_scan": db.kv_get(conn, "last_scan"),
         "scan": live.scanning(),
-        "sample": bool(db.kv_get(conn, "demo")),      # `seek demo`: the page says its data is invented
+        "sample": sample,      # `seek demo`: the page says its data is invented
         "mark": mark(conn),
-        "setup": _setup(conn, raw_profile, fresh),
+        "setup": setup,
+        "tour": not (full or setup or sample or db.kv_get(conn, "tour_seen")),    # once, on the first dashboard
+        "settings": None if full else _settings(),
         "min_score": floor,
         "statuses": list(db.JOB_STATUSES),
         "channels": list(track.CHANNELS),
@@ -183,6 +186,14 @@ def _setup(conn: sqlite3.Connection, raw_profile: Dict[str, Any], fresh: List[Di
     if db.kv_get(conn, "last_scan") or (not lacks and len({job["company_id"] for job in fresh}) >= FIRST_LOOK):
         return None
     return {"say": install.START_PROMPT, "lacks": lacks}
+
+
+def _settings() -> Dict[str, Any]:
+    """What the Settings view shows that is kept nowhere else on the page. The profile is not among it."""
+    found = autostart.status()
+    return {"data_dir": str(config.data_dir()),
+            "autostart": {"works_here": autostart.works_here(), "on": found["on"], "blocked": found["blocked"],
+                          "other": found["command"] if found["on"] and found["command"] != str(live.COMMAND) else None}}
 
 
 def mark(conn: sqlite3.Connection) -> str:
@@ -250,6 +261,18 @@ def apply(conn: sqlite3.Connection, action: Any, redirect_uri: str = "", sender_
     if kind == "offer_remove":
         offers.remove(conn, _id(action.get("offer"), "offer"))
         return {"message": "The offer is gone, with seek's copy of its letter."}
+    if kind == "tour_seen":
+        db.kv_set(conn, "tour_seen", now_iso())
+        conn.commit()
+        return {"message": "You can take the tour again from Settings."}
+    if kind == "autostart":
+        if not isinstance(action.get("on"), bool):
+            raise ValueError("on must be true or false")
+        if action["on"]:
+            autostart.turn_on()
+            return {"message": "On. Your page will be here each time you log in, so bookmark it."}
+        autostart.turn_off()
+        return {"message": "Off. This page keeps running until you restart."}
     return {"message": _apply_to_job(conn, kind, action, sender_name)}
 
 
