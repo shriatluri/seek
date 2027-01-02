@@ -24,6 +24,7 @@ said.replaceChildren(...text.split(" ").flatMap((word, n) => {
 }));
 for (const step of steps) step.querySelectorAll(".job, .who, .draft, .send").forEach((part, n) => { part.classList.add("in"); part.style.setProperty("--n", n); });
 
+const again = document.getElementById("replay"), offer = () => setTimeout(() => again.classList.add("ready"), STEP);      // once the last step has played
 let timers = [], seen = null;
 function play() {
   timers.forEach(clearTimeout);
@@ -35,12 +36,13 @@ function play() {
   flow.classList.add("play");
   if (narrow.matches) {
     flow.scrollTo({ left: 0 });
-    seen = new IntersectionObserver((found) => found.forEach((one) => { if (one.isIntersecting) one.target.classList.add("on"); }), { threshold: 0.7 });
+    seen = new IntersectionObserver((found) => found.forEach((one) => { if (one.isIntersecting) { one.target.classList.add("on"); if (one.target === steps[steps.length - 1]) offer(); } }), { threshold: 0.7 });
     steps.forEach((step) => seen.observe(step));
   } else {
-    timers = steps.map((step, n) => setTimeout(() => step.classList.add("on"), 300 + n * STEP));
+    timers = steps.map((step, n) => setTimeout(() => { step.classList.add("on"); if (n === steps.length - 1) offer(); }, 300 + n * STEP));
   }
 }
+again.addEventListener("click", play);
 narrow.addEventListener("change", play);
 still.addEventListener("change", play);
 play();

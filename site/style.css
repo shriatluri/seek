@@ -56,7 +56,9 @@ code, .mono { font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, mo
 .mono code { color: var(--text); }
 
 /* Four steps in a row. One line runs across the top of them, and each step fills in as the line reaches it. */
-.flow { --step: 1.5s; margin-top: calc(72 * var(--u)); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); list-style: none; }
+.replay { margin: calc(36 * var(--u)) calc(-8 * var(--u)) calc(4 * var(--u)) auto; color: var(--faint); visibility: hidden; opacity: 0; transition: opacity 0.4s, color 0.12s; }
+.replay.ready { visibility: visible; opacity: 1; } .replay svg { width: calc(15 * var(--u)); height: calc(15 * var(--u)); }
+.flow { --step: 1.5s; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); list-style: none; }
 .flow li { position: relative; border-top: 1px solid var(--line-2); padding: calc(22 * var(--u)) calc(36 * var(--u)) 0 0; }
 .flow li::before { content: ""; position: absolute; inset: -1px 0 auto; height: 1px; background: var(--ink); transform-origin: left; }
 h2 { font-size: calc(18 * var(--u)); font-weight: 300; color: var(--ink); }
@@ -111,7 +113,7 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-i
   main, footer { padding-inline: 20px; } main { padding-block: 40px 48px; }
   h1 { font-size: 38px; } .lede { font-size: 17px; }
   .install { margin-top: 28px; align-items: flex-start; flex-direction: column; gap: 14px; } .install code { font-size: min(12.5px, 3.5vw); }
-  .flow { margin: 56px -20px 0; padding: 0 20px; grid-template-columns: repeat(4, min(72vw, 280px)); overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-left: 20px; scrollbar-width: none; }
+  .flow { margin: 0 -20px; padding: 0 20px; grid-template-columns: repeat(4, min(72vw, 280px)); overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-left: 20px; scrollbar-width: none; }
   .flow::-webkit-scrollbar { display: none; }
   .flow li { scroll-snap-align: start; padding-right: 28px; }
   .personas { padding-top: 40px; } .people { --face: 88px; --gap: 64px; margin-top: 52px; } .people li { gap: 24px; } .personas h2 { font-size: 21px; } .ask { font-size: 16px; margin-top: 12px; }
@@ -120,6 +122,6 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-i
 /* Anything a finger has to hit is about 44px tall. */
 @media (max-width: 860px), (pointer: coarse) {
   nav a, footer a { display: inline-block; } .brand, nav a, footer a { padding-block: 11px; } .btn { padding: 12px 16px; }
-  .icon { width: 44px; height: 44px; margin: 0 -13px 0 -6px; }
+  .icon { width: 44px; height: 44px; margin: 0 -13px 0 -6px; } .replay { margin: 12px -14px 0 auto; }
 }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .replay { visibility: hidden !important; } * { transition: none !important; animation: none !important; } }
