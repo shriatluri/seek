@@ -108,7 +108,7 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-i
   header.top { padding: 8px 20px; }
   main, footer { padding-inline: 20px; } main { padding-block: 40px 48px; }
   h1 { font-size: 38px; } .lede { font-size: 17px; }
-  .install { margin-top: 28px; align-items: flex-start; flex-direction: column; gap: 14px; } .install code { font-size: min(12.5px, 3.7vw); }
+  .install { margin-top: 28px; align-items: flex-start; flex-direction: column; gap: 14px; } .install code { font-size: min(12.5px, 3.5vw); }
   .flow { margin: 56px -20px 0; padding: 0 20px; grid-template-columns: repeat(4, min(72vw, 280px)); overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-left: 20px; scrollbar-width: none; }
   .flow::-webkit-scrollbar { display: none; }
   .flow li { scroll-snap-align: start; padding-right: 28px; }
