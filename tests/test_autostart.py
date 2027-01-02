@@ -17,7 +17,7 @@ class Autostart(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.home = Path(folder.name)
         self.file = self.home / "Library" / "LaunchAgents" / (autostart.LABEL + ".plist")
-        self.calls, self.fail, self.disabled = [], 0, ""
+        self.calls, self.fail, self.disabled, self.ended = [], 0, "", "last exit code = 0"
         for patch in (mock.patch.object(autostart, "_launchctl", self.launchctl),
                       mock.patch.object(autostart.sys, "platform", "darwin"),
                       mock.patch.object(autostart.time, "sleep", lambda seconds: None),
@@ -29,7 +29,8 @@ class Autostart(unittest.TestCase):
         self.calls.append(words[0])
         bad = words[0] == "bootstrap" and self.fail > 0
         self.fail -= bad
-        return subprocess.CompletedProcess(words, 5 if bad else 0, self.disabled if words[0] == "print-disabled" else "no")
+        said = {"print-disabled": self.disabled, "print": self.ended}.get(words[0], "no")
+        return subprocess.CompletedProcess(words, 5 if bad else 0, said)
 
     def test_on_runs_open_once_without_a_browser_and_off_takes_it_out(self):
         self.assertEqual(autostart.turn_on(self.home), {"on": True, "url": "http://127.0.0.1:8765/"})
@@ -63,6 +64,12 @@ class Autostart(unittest.TestCase):
         self.fail = 0
         with mock.patch.object(live, "running", lambda: None), mock.patch.object(autostart, "WAIT", 0), \
                 self.assertRaises(OSError):
+            autostart.turn_on(self.home)
+        self.assertFalse(self.file.exists())
+
+    def test_a_page_that_was_already_running_does_not_hide_a_login_that_fails(self):
+        self.ended = "last exit code = 127"
+        with self.assertRaises(OSError):
             autostart.turn_on(self.home)
         self.assertFalse(self.file.exists())
 

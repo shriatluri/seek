@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 import plistlib
+import re
 import subprocess
 import sys
 import time
@@ -74,7 +75,10 @@ def turn_on(home: Optional[Path] = None) -> Dict[str, Any]:
         raise OSError(f"macOS did not take it: {said.stdout.strip()}")
     deadline = time.monotonic() + WAIT
     while time.monotonic() < deadline:
-        found = live.running()
+        ended = re.search(r"last exit code = (\d+)", _launchctl("print", f"{_domain()}/{LABEL}").stdout)
+        if ended and ended.group(1) != "0":
+            break
+        found = live.running() if ended else None       # a page that was already up says nothing about this way in
         if found:
             return {"on": True, "url": found["url"]}
         time.sleep(0.2)
