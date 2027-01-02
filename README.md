@@ -1,10 +1,10 @@
 # seek
 
-Your coding agent finds you a startup job: openings that fit you, how good each company is, who to write to, and a
-first draft. For engineering, design, marketing, sales, operations and customer success, at any level of experience.
+Find startup jobs with Claude Code, Codex, Cursor or Gemini CLI. Your coding agent reads the job boards and brings you
+openings that fit you, how good each company is, who to write to, and a first draft. For engineering, design, marketing, sales, operations and customer success, at any level of experience.
 Nothing goes out unless you press Send on that one message.
 
-[get-seek.vercel.app](https://get-seek.vercel.app)
+[get-seek.vercel.app](https://get-seek.vercel.app) · [Guide](https://get-seek.vercel.app/guide)
 
 ![The page after a first scan, with sample data](personas/maya-new-grad-engineer/page.webp)
 
