@@ -61,6 +61,7 @@ nav a:hover, .back:hover, nav a[aria-current] { color: var(--ink); }
 main { max-width: 880px; margin: 0 auto; padding: 48px 24px 120px; }
 .back { display: inline-block; margin-bottom: 20px; }
 .lede { margin-top: 12px; }
+.lede, .empty, .hint, .note, .entry, .findings, #toast { overflow-wrap: anywhere; }
 .lede.big { font-size: 17px; font-weight: 300; color: var(--mute); max-width: 62ch; }
 section { margin-top: 52px; }
 .sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
@@ -183,16 +184,34 @@ details.draft summary:hover { color: var(--ink); }
 #toast button { all: unset; cursor: pointer; text-decoration: underline; text-underline-offset: 4px; flex: none; }
 #toast button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 @media (max-width: 680px) {
-  header.top { padding: 12px 20px; flex-wrap: wrap; gap: 0 12px; }
-  nav { gap: 18px; order: 2; width: 100%; overflow-x: auto; scrollbar-width: none; } nav a { padding: 10px 0; }
-  .tools { width: 100%; justify-content: space-between; }
+  header.top { padding: 8px 20px; flex-wrap: wrap; gap: 0; }
+  nav { gap: clamp(6px, calc((100vw - 292px) / 4), 18px); order: 2; width: 100%; overflow-x: auto; scrollbar-width: none; }
+  nav:not(:has(:nth-child(3))) { gap: 18px; }
+  .tools { width: 100%; justify-content: space-between; } .tools > .mono { font-size: 12px; }
   main { padding: 28px 20px 96px; } h1 { font-size: 34px; } section { margin-top: 40px; }
   .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px 12px; }
+  .sec-head { flex-wrap: wrap; gap: 0 16px; }
   .facts, .entry, .part { grid-template-columns: 1fr; gap: 4px; } .facts dd { margin-bottom: 10px; }
+  /* The name shares its line with what stands beside it; everything under it gets the whole width. */
+  .row > .head { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 0; }
+  .row > .head > .main { display: contents; } .row > .head > .main > * { grid-column: 1 / -1; } .row > .head > .main > .name { grid-area: 1 / 1; }
+  .row > .head > :not(.main) { grid-row: 1; margin-left: 16px; } .row > .head > .acts { grid-column: 1 / -1; grid-row: auto; margin-left: 0; }
   .role { grid-template-columns: minmax(0, 1fr) 30px; } .role .acts { grid-column: 1; grid-row: 3; } .role .score { grid-column: 2; } .role .mono { grid-column: 1 / -1; }
   .person .head { flex-direction: column; gap: 6px; } .person .head > .main { width: 100%; }
-  .btn { padding: 8px 0; } .btn.primary { padding: 9px 16px; }
-  input, textarea, select { font-size: 16px; }
+  .say { gap: 4px 12px; } .say code { font-size: 14px; padding-inline: 10px; } .reading li > :last-child { white-space: nowrap; }
+  .roles:last-child { margin-bottom: -10px; }
+  input[type="search"] { font-size: 16px; }
+}
+/* Anything a finger has to hit: about 44px tall, and text that iOS does not zoom into. Links in running text grow without moving it. */
+@media (max-width: 680px), (pointer: coarse) {
+  input, textarea, select { font-size: 16px; } input, select { padding-block: 9px; }
+  nav a, .back, details.draft summary { padding-block: 11px; } .back { margin-bottom: 8px; } details.draft { margin-top: 0; }
+  .tools, .tools > span { gap: 0 !important; } .icon { width: 44px; height: 44px; } .tools > span:last-child { margin-right: -11px; }
+  .btn { padding: 11px 6px; margin-inline: -6px; } .btn.primary { padding: 11px 16px; margin-inline: 0; } .head > .btn, .head > select { margin-block: -7px; }
+  .switch { position: relative; } .switch::after { content: ""; position: absolute; inset: -10px -8px; }
+  .name a, a.name, .lede a, a.mono, a.small { padding-block: 11px; } .about a { padding-block: 5px 11px; }
+  .role .t { position: relative; } .role .t a::after { content: ""; position: absolute; inset: -7px 0 -11px; }
+  #toast button { padding: 12px 8px; margin: -12px -8px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
@@ -984,10 +1003,18 @@ function showStep() {
   tour.card.replaceChildren(h("div", { class: "name", id: "tour-title" }, step.title), h("p", { id: "tour-text" }, step.text),
     h("div", { class: "foot" }, h("span", { class: "mono" }, tour.n ? tour.n + " of " + (TOUR.length - 1) : ""),
       h("div", { class: "acts" }, last ? null : button("Skip", endTour), tour.n > 1 ? button("Back", () => stepTour(-1)) : null, next)));
-  const el = step.find && step.find();
-  if (el) el.scrollIntoView({ block: "center", inline: "center" });
-  placeTour();
+  aimTour("center");
   next.focus({ preventScroll: true });
+}
+/* Brings the thing into view with room for the card under or over it. On a phone held sideways the middle leaves room for neither. */
+function aimTour(block) {
+  const step = TOUR[tour.n], el = step.find && step.find();
+  if (el) {
+    el.scrollIntoView({ block, inline: "center" });
+    const box = el.getBoundingClientRect(), need = tour.card.offsetHeight + 36;
+    if (box.top < need && box.bottom + need > window.innerHeight) window.scrollBy(0, box.top - 24);
+  }
+  placeTour();
 }
 /* Runs again whenever the page is redrawn, scrolled or resized, as the thing pointed at may be a new element. */
 function placeTour() {
@@ -1076,7 +1103,8 @@ function follow(first) {
 if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 window.addEventListener("scroll", () => { if (view.kind === "tab") view.scroll.set(view.tab, window.scrollY); }, { passive: true });
 window.addEventListener("hashchange", () => { closeTour(); follow(false); });     // Back was pressed during a tour
-for (const name of ["scroll", "resize"]) window.addEventListener(name, placeTour, { passive: true });
+window.addEventListener("scroll", placeTour, { passive: true });
+window.addEventListener("resize", () => { if (tour) aimTour("nearest"); });     // the phone was turned
 window.addEventListener("keydown", (event) => {
   if (tour) { if (event.key === "Escape") endTour(); return; }
   if (event.metaKey || event.ctrlKey || event.altKey || event.target.closest("input, textarea, select")) return;
