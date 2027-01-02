@@ -100,6 +100,9 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-i
 .ask { margin-top: calc(16 * var(--u)); font-size: calc(18 * var(--u)); font-weight: 300; line-height: 1.4; color: var(--ink); text-wrap: pretty; }
 .gets { margin-top: calc(8 * var(--u)); font-size: calc(14 * var(--u)); color: var(--mute); text-wrap: pretty; }
 .end { margin: calc(112 * var(--u)) 0 calc(40 * var(--u)); padding-top: calc(32 * var(--u)); border-top: 1px solid var(--line-2); } .end .lede { margin-top: 0; } .end .install { margin-top: calc(20 * var(--u)); }
+.guide h2 { margin-top: calc(56 * var(--u)); } .guide h3 { margin-top: calc(24 * var(--u)); font-size: calc(15 * var(--u)); font-weight: 400; color: var(--ink); }
+.guide > p:not(.lede), .guide li { margin-top: calc(10 * var(--u)); max-width: 66ch; color: var(--mute); text-wrap: pretty; } .guide h3 + p { margin-top: calc(4 * var(--u)); } .guide ul { padding-left: 1.1em; }
+.guide > p code { color: var(--ink); font-size: calc(14 * var(--u)); overflow-wrap: anywhere; }
 .personas + footer { max-width: calc(808 * var(--u)); }
 .wait li > * { opacity: 0; } .wait li.here > * { animation: in 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both; } .wait li.here > div { animation-delay: 0.12s; }
 
@@ -124,4 +127,5 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-i
   nav a, footer a { display: inline-block; } .brand, nav a, footer a { padding-block: 11px; } .btn { padding: 12px 16px; }
   .icon { width: 44px; height: 44px; margin: 0 -13px 0 -6px; } .replay { margin: 12px -14px 0 auto; }
 }
+@media (max-width: 359px) { nav a[href="/who"] { display: none; } }      /* the guide links to it */
 @media (prefers-reduced-motion: reduce) { .replay { visibility: hidden !important; } * { transition: none !important; animation: none !important; } }

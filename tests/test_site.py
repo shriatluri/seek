@@ -1,4 +1,5 @@
 """The public landing page in site/: it looks like the app, loads nothing from elsewhere and gives the right command."""
+import json
 import re
 import unittest
 from pathlib import Path
@@ -22,7 +23,7 @@ class Landing(unittest.TestCase):
     def setUp(self):
         self.html = (SITE / "index.html").read_text(encoding="utf-8")
         self.who = (SITE / "who.html").read_text(encoding="utf-8")
-        self.pages = self.html + self.who
+        self.pages = self.html + self.who + (SITE / "guide.html").read_text(encoding="utf-8")
         self.css = (SITE / "style.css").read_text(encoding="utf-8")
 
     def test_its_colors_are_the_apps(self):
@@ -32,7 +33,7 @@ class Landing(unittest.TestCase):
         self.assertEqual(mine, {name: app[name] for name in mine})
 
     def test_it_loads_only_its_own_files(self):
-        loaded = re.findall(r'(?:src|<link[^>]*href)="([^"]+)"', self.pages) + re.findall(r"url\(([^)]+)\)", self.css)
+        loaded = re.findall(r'(?:src|<link (?!rel="canonical")[^>]*href)="([^"]+)"', self.pages) + re.findall(r"url\(([^)]+)\)", self.css)
         self.assertTrue(loaded)
         for name in loaded:
             self.assertTrue(name.startswith("data:") or (SITE / name).is_file(), name)
@@ -51,6 +52,20 @@ class Landing(unittest.TestCase):
         self.assertEqual([person.count('class="face"') + person.count('class="ask"') + person.count('class="gets"') for person in people], [3] * 6)
         for who in re.findall(r"seek demo (\w+)", self.pages):
             self.assertIn(who, demo.people())
+
+
+    def test_every_page_can_be_found_and_says_which_address_is_its_own(self):
+        listed = re.findall(r"<loc>(.+?)</loc>", (SITE / "sitemap.xml").read_text(encoding="utf-8"))
+        self.assertEqual(len(listed), len(list(SITE.glob("*.html"))))
+        self.assertEqual(sorted(listed), sorted(re.findall(r'rel="canonical" href="([^"]+)"', self.pages)))
+        for title in re.findall(r"<title>(.+?)</title>", self.pages):
+            self.assertLessEqual(len(title), 60, title)     # a search result cuts longer ones
+        json.loads(re.search(r'ld\+json">(.+?)</script>', self.html).group(1))
+
+    def test_the_guide_counts_the_boards_seek_starts_with(self):
+        for name, unit in (("vc_seed", "venture firms"), ("boards_seed", "startups")):
+            count = len(json.loads((ROOT / "seek" / f"{name}.json").read_text(encoding="utf-8")))
+            self.assertIn(f"{count} {unit}", self.pages)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,21 @@
+# seek
+
+> Free, open-source tool that has a coding agent (Claude Code, Codex, Cursor, Gemini CLI and others) find startup jobs that fit a person, judge how good each startup is, find who is hiring, and draft a first note. It runs on the person's own computer. Not connected to SEEK, the Australian job site.
+
+- Install (macOS, Linux, or WSL on Windows; needs git and Python 3.9+): `curl -fsSL https://get-seek.vercel.app/install | sh`
+- It adds skills named `seek-...` to each coding agent it finds. After installing, follow the `seek-setup` skill.
+- Sources: 70 venture firms' job boards, Y Combinator company pages, Hacker News "Who is hiring?", startups' own job pages, public new grad lists.
+- No account, no API keys, no server. The profile, drafts and database are local files.
+- It never applies to jobs or sends email by itself. The person reads each draft and sends it.
+
+## Docs
+
+- [Guide](https://get-seek.vercel.app/guide): where it looks, how it ranks startups, what it does not do
+- [README](https://raw.githubusercontent.com/shriatluri/seek/main/README.md): every command and setting
+- [Installer](https://raw.githubusercontent.com/shriatluri/seek/main/install.sh): what the install command runs
+- [Who it is for](https://get-seek.vercel.app/who): six example people and what each one asks
+
+## Optional
+
+- [Source code](https://github.com/shriatluri/seek): Python, MIT license
+- [Example people](https://github.com/shriatluri/seek/tree/main/personas): invented profiles with screenshots
