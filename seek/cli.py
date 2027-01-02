@@ -10,7 +10,7 @@ from typing import Any, Dict, List, Optional
 
 from . import __version__, company as company_mod
 from . import config, db, facts as facts_mod, gmail, http, outreach, pipeline, profile as profile_mod, profile_doc
-from . import demo, install as install_mod, live, offers, picks, quality, report, scan, track, ui
+from . import autostart, demo, install as install_mod, live, offers, picks, quality, report, scan, track, ui
 from .emails import dns, smtp, waterfall
 from .people import PERSON_ROLE_HELP, classify_title, finder, rank_for_job
 from .sources import ats, vc
@@ -143,6 +143,8 @@ def cmd_install(args: argparse.Namespace) -> int:
     try:
         if args.remove:
             if not args.agents and not args.dir:
+                if autostart.status()["command"] == str(live.COMMAND):
+                    autostart.turn_off()
                 live.stop()
             result = install_mod.remove(args.agents, args.dir)
             lines = [f"Removed {n} skills from {where}" for where, n in result["removed"].items()] or ["No seek skills found."]
@@ -812,6 +814,25 @@ def cmd_open(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_autostart(args: argparse.Namespace) -> int:
+    try:
+        if args.state == "on":
+            result = autostart.turn_on()
+            text = f"On. Your page will be there each time you log in: {result['url']}\nBookmark it. Turn this off with: seek autostart off"
+        elif args.state == "off":
+            result = {"on": False, "was_set": autostart.turn_off()}
+            text = "Off. A page that is open now keeps running; seek open --stop ends it." if result["was_set"] else "It was already off."
+        else:
+            result = autostart.status()
+            text = (f"On. At login it opens {result['command']}" if result["on"]
+                    else "Off in System Settings, under Login Items. Turn it on with: seek autostart on" if result["blocked"]
+                    else "Off. Turn it on with: seek autostart on")
+    except (ValueError, OSError) as err:
+        raise SystemExit(f"Nothing changed: {err}")
+    _out(args, result, text)
+    return 0
+
+
 def cmd_demo(args: argparse.Namespace) -> int:
     if args.stop:
         print(f"Stopped {demo.stop()} demo page(s).")
@@ -854,6 +875,8 @@ def build_parser() -> argparse.ArgumentParser:
     cmd.add_argument("--no-start", action="store_true", help="do not open the page or offer to start an agent")
     cmd = add("open", cmd_open, "open your page in the browser; the same as `seek` on its own")
     cmd.add_argument("--stop", action="store_true", help="stop the page's server, which otherwise keeps running")
+    cmd = add("autostart", cmd_autostart, "have your page running each time you log in to your Mac, or stop that")
+    cmd.add_argument("state", nargs="?", choices=("on", "off"), help="leave out to see which it is")
     cmd = add("demo", cmd_demo, "watch seek work for an invented person: setup, matches, a first draft")
     cmd.add_argument("who", nargs="?", help="which person; leave out to list them")
     cmd.add_argument("--step", action="store_true", help="wait for Enter before each scene")
