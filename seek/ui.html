@@ -55,7 +55,7 @@ nav a, .back { font-size: 14px; color: var(--mute); text-decoration: none; trans
 nav a:hover, .back:hover, nav a[aria-current] { color: var(--ink); }
 .tools { display: flex; align-items: center; gap: 14px; }
 .icon { all: unset; cursor: pointer; color: var(--mute); display: grid; place-items: center; width: 32px; height: 32px; transition: color 0.12s; }
-.icon:hover { color: var(--ink); }
+.icon:hover, .icon[aria-current] { color: var(--ink); }
 .icon:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; border-radius: 4px; }
 .icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 main { max-width: 880px; margin: 0 auto; padding: 48px 24px 120px; }
@@ -163,6 +163,19 @@ details.draft summary:hover { color: var(--ink); }
 .say { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-top: 14px; }
 .say code { font-size: 15px; color: var(--ink); border: 1px solid var(--line-2); border-radius: 6px; padding: 7px 14px; }
 
+.switch { all: unset; box-sizing: border-box; cursor: pointer; flex: none; width: 40px; height: 24px; padding: 3px; border-radius: 999px; background: var(--line-2); transition: background 0.12s; }
+.switch::before { content: ""; display: block; width: 18px; height: 18px; border-radius: 50%; background: var(--bg); transition: transform 0.12s; }
+.switch[aria-checked="true"] { background: var(--ink); } .switch[aria-checked="true"]::before { transform: translateX(16px); }
+.switch:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+
+/* The tour: a shade over the page with a hole around the thing it is about, and a card beside it. */
+#tour { position: fixed; inset: 0; z-index: 8; overflow: hidden; }
+#tour .spot { position: absolute; border-radius: 8px; outline: 2px solid var(--ink); box-shadow: 0 0 0 200vmax rgba(0, 0, 0, 0.55); cursor: pointer; }
+#tour .spot.none { left: 50%; top: 50%; width: 0; height: 0; outline: none; }
+#tour .card { position: absolute; width: min(340px, calc(100vw - 32px)); background: var(--bg); border: 1px solid var(--line-2); border-radius: 10px; padding: 20px 22px 16px; }
+#tour .card p { margin-top: 6px; font-size: 14.5px; color: var(--mute); }
+#tour .foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 18px; }
+
 #toast { position: fixed; left: 50%; bottom: 28px; transform: translate(-50%, 6px); background: var(--ink); color: var(--bg); padding: 10px 18px; border-radius: 8px;
   font-size: 14px; max-width: min(560px, calc(100vw - 32px)); width: max-content; opacity: 0; visibility: hidden; transition: opacity 0.15s, transform 0.15s; display: flex; gap: 18px; z-index: 9; }
 #toast.show { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
@@ -201,6 +214,7 @@ const BOOT = /*__BOOT__*/null;
 let S = BOOT.state;
 const LIVE = !!BOOT.live;
 const TABS = [["today", "Today"], ["matches", "Matches"], ["pipeline", "Pipeline"], ["outreach", "Outreach"], ["profile", "Profile"]];
+const PLACES = TABS.concat([["settings", "Settings"]]);   /* Settings is reached from the corner, not the tabs */
 const STATUS_NAME = { new: "Not reviewed", shortlisted: "Shortlisted", reached: "Reached out", applied: "Applied",
   interviewing: "Interviewing", offer: "Offer", rejected: "Rejected", skipped: "Skipped" };
 const GROUP_ORDER = ["offer", "interviewing", "applied", "reached", "shortlisted", "new", "rejected", "skipped"];
@@ -247,6 +261,7 @@ function h(tag, attrs, ...kids) {
 const ICONS = {
   sun: ["M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z", "M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"],
   moon: ["M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"],
+  sliders: ["M4 7h9M17 7h3M4 17h3M11 17h9", "M15 5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z", "M9 15a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"],
   refresh: ["M20 11a8 8 0 1 0-2.3 6.3", "M20 5v6h-6"],
 };
 function icon(name) {
@@ -306,6 +321,7 @@ async function act(action, options) {
   if (sure && !window.confirm(sure)) return;
   busy = true;
   if (action.kind === "send") toast("Sending…");
+  if (action.kind === "autostart" && action.on) toast("Setting it up and checking that it works…");
   try {
     const response = await fetch("/api/action", { method: "POST",
       headers: { "Content-Type": "application/json", "X-Seek-Token": BOOT.token }, body: JSON.stringify(action) });
@@ -485,18 +501,18 @@ function draftBlock(o) {
       copies(() => subject.value, () => body.value)),
     h("p", { class: "hint" }, hint)));
 }
-function mailStrip() {
+/* Outreach and Settings say the same about sending, so the words are here once. */
+function mailWords() {
   const mail = S.mail;
-  if (!LIVE || !mail) return null;
-  if (!mail.configured) {
-    return h("div", { class: "note" }, h("span", null, "Copy a draft into your own mail, then press \u201cI sent it\u201d. To send from this page instead, set up Gmail (README, \u201cSending from the page\u201d)."));
-  }
-  if (!mail.linked) {
-    return h("div", { class: "note" }, h("span", null, "Connect Gmail to send a draft when you press Send. seek cannot read your mail."),
-      button("Connect Gmail", () => act({ kind: "gmail_link" }), "primary"));
-  }
-  return h("div", { class: "note" }, h("span", null, "Sending as " + (mail.address || "your Gmail account") + " · " + num(mail.sent_today) + " of " + num(mail.daily_cap) + " sent in the last 24 hours"),
-    button("Disconnect", () => act({ kind: "gmail_unlink" }, { sure: "Disconnect Gmail? Drafts stay; sending from this page stops." })));
+  if (!mail.configured) return ["Copy a draft into your own mail, then press \u201cI sent it\u201d. To send from this page instead, set up Gmail (README, \u201cSending from the page\u201d).", null];
+  if (!mail.linked) return ["Connect Gmail to send a draft when you press Send. seek cannot read your mail.", button("Connect Gmail", () => act({ kind: "gmail_link" }), "primary")];
+  return ["Sending as " + (mail.address || "your Gmail account") + " · " + num(mail.sent_today) + " of " + num(mail.daily_cap) + " sent in the last 24 hours",
+    button("Disconnect", () => act({ kind: "gmail_unlink" }, { sure: "Disconnect Gmail? Drafts stay; sending from this page stops." }))];
+}
+function mailStrip() {
+  if (!LIVE || !S.mail) return null;
+  const [words, control] = mailWords();
+  return h("div", { class: "note" }, h("span", null, words), control);
 }
 /* What can be recorded about one person and one posting. `o` is the outreach row, if any. */
 function outreachActions(jobId, personId, o, name, hasAddress) {
@@ -595,7 +611,7 @@ function assessmentBlock(a) {
 }
 function listOf(rows, emptyText) { return rows.length ? rows : h("p", { class: "empty" }, emptyText); }
 function back() {
-  const name = (TABS.find(([id]) => id === view.tab) || TABS[0]);
+  const name = (PLACES.find(([id]) => id === view.tab) || TABS[0]);
   return h("a", { class: "back", to: name[0], "data-k": "back" }, "\u2190 " + name[1]);
 }
 
@@ -897,14 +913,118 @@ function tabProfile() {
     some("Where this came from", facts((p.sources || []).map((r) => [r.kind, join([r.ref, r.read_on ? "read " + day(r.read_on) : null])])))];
 }
 
+/* ---- settings ---- */
+function setting(name, about, control) {
+  return h("div", { class: "row" }, h("div", { class: "head" }, h("div", { class: "main" }, h("div", { class: "name" }, name), h("div", { class: "about" }, about)), control));
+}
+const THEMES = { system: "System", light: "Light", dark: "Dark" };
+function autostartSetting() {
+  const auto = S.settings.autostart;
+  const about = !auto.works_here ? ["On a Mac, seek can do this for you. Here, have your login run ", h("code", null, "seek open"), "."]
+    : auto.other ? "On, for another copy of seek on this Mac. Turn it off and on again to use this one."
+      : auto.blocked ? "Turned off in System Settings, under Login Items. Turning it on here allows it again."
+        : "Your page is then always there, so a bookmark is enough. It opens no window by itself.";
+  return setting("Start when you log in", about, auto.works_here ? h("button", { class: "switch", type: "button", role: "switch", "aria-checked": String(auto.on),
+    "aria-label": "Start when you log in", "data-k": "autostart", on: { click: () => act({ kind: "autostart", on: !auto.on }) } }) : null);
+}
+function tabSettings() {
+  if (!LIVE) return [h("h1", null, "Settings"), h("p", { class: "lede mute" }, "A snapshot has no settings.")];
+  const theme = document.documentElement.dataset.theme || "system";
+  return [h("h1", null, "Settings"),
+    section("This page", [autostartSetting(),
+      setting("Theme", "System follows your computer.", h("div", { class: "acts", role: "group", "aria-label": "Theme" }, Object.entries(THEMES).map(([id, name]) =>
+        button(name, () => { setTheme(id); render(); }, "pick", { "data-k": "theme-" + id, "aria-pressed": String(theme === id) })))),
+      S.setup ? null : setting("Guided tour", "Where things are, in six short steps.", button("Take the tour", () => startTour(), "", { "data-k": "tour-again" }))].filter(Boolean)),
+    section("Sending", setting("Gmail", mailWords()[0], mailWords()[1])),
+    section("Your search", [
+      setting("What you are looking for", ["Your roles, cities and lowest score are in ", h("a", { to: "profile" }, "Profile"), ". To change them, tell your agent:", sayBox("Update my seek profile")]),
+      setting("New jobs", [S.scan ? "Reading the job boards now." : "Job boards last read: " + when(S.last_scan) + ". To read them again, tell your agent:", S.scan ? null : sayBox("Find me new jobs with seek")])]),
+    section("Your data", [setting("Where it is kept", ["On this computer only, in ", h("code", null, S.settings.data_dir)], copyButton("Copy", S.settings.data_dir, "Folder", "copy-folder")),
+      setting("Stop this page", ["It runs in the background until you restart. To stop it now: ", h("code", null, "seek open --stop")], copyButton("Copy", "seek open --stop", "Command", "copy-stop"))])];
+}
+
+/* ---- the tour ---- */
+const first = (selector, test) => [...document.querySelectorAll(selector)].find(test || (() => true)) || null;
+const TOUR = [
+  { title: "Welcome to seek", text: "Your matches are in. Six short steps show you where to click." },
+  { at: "today", find: () => first("#view .role .t a"), title: "Open a role", text: "Click a title to read the posting, see why it fits you and who is hiring." },
+  { at: "today", find: () => first("#view .role .acts", (el) => el.querySelector("button")), title: "Keep it or skip it",
+    text: "Shortlist what you like. Skip what you don't and say why: your agent reads that before it picks again." },
+  { at: "matches", find: () => first("#search"), title: "Look through everything", text: "All your matches are under Matches. Search by title, company, city or investor." },
+  { at: "pipeline", find: () => first('[data-k="tab-pipeline"]'), title: "Follow what you chose",
+    text: "What you shortlist or apply to is in Pipeline. Change its status there. Not reviewed takes it off your shortlist." },
+  { at: "outreach", find: () => first('[data-k="tab-outreach"]'), title: "Write to people",
+    text: "Ask your agent \u201cwho do I contact about\u2026\u201d and its drafts land in Outreach. Nothing goes out until you send it." },
+  { at: "settings", find: () => first('[data-k="tab-settings"]'), title: "Make it yours", text: "Start seek when you log in, change the theme, or take this tour again." },
+];
+let tour = null, tourOver = false;      /* tour: { n: which step, el, spot, card } while it is open */
+function go(place) {
+  if (view.kind === "tab" && view.tab === place) return;
+  history.replaceState(null, "", "#" + place);
+  follow(true);
+}
+function startTour() {
+  const spot = h("div", { class: "spot", on: { click: () => stepTour(1) } }), card = h("div", { class: "card" });
+  tour = { n: 0, spot, card, el: h("div", { id: "tour", role: "dialog", "aria-modal": "true", "aria-labelledby": "tour-title", "aria-describedby": "tour-text" }, spot, card) };
+  document.body.append(tour.el);
+  for (const el of document.querySelectorAll("header.top, main")) el.inert = true;
+  showStep();
+}
+/* A step whose thing is not on the page (no matches yet, say) is passed over. */
+function stepTour(by) {
+  let n = tour.n;
+  do { n += by; if (TOUR[n] && TOUR[n].at) go(TOUR[n].at); } while (TOUR[n] && TOUR[n].find && !TOUR[n].find());
+  if (!TOUR[n]) { endTour(); return; }
+  tour.n = n;
+  showStep();
+}
+function showStep() {
+  const step = TOUR[tour.n], last = tour.n === TOUR.length - 1;
+  const next = button(tour.n === 0 ? "Show me" : last ? "Done" : "Next", () => stepTour(1), "primary");
+  tour.card.replaceChildren(h("div", { class: "name", id: "tour-title" }, step.title), h("p", { id: "tour-text" }, step.text),
+    h("div", { class: "foot" }, h("span", { class: "mono" }, tour.n ? tour.n + " of " + (TOUR.length - 1) : ""),
+      h("div", { class: "acts" }, last ? null : button("Skip", endTour), tour.n > 1 ? button("Back", () => stepTour(-1)) : null, next)));
+  const el = step.find && step.find();
+  if (el) el.scrollIntoView({ block: "center", inline: "center" });
+  placeTour();
+  next.focus({ preventScroll: true });
+}
+/* Runs again whenever the page is redrawn, scrolled or resized, as the thing pointed at may be a new element. */
+function placeTour() {
+  if (!tour) return;
+  const step = TOUR[tour.n], el = step.find && step.find(), box = el && el.getBoundingClientRect(), { spot, card } = tour;
+  const wide = document.documentElement.clientWidth, high = window.innerHeight, w = card.offsetWidth, t = card.offsetHeight;
+  spot.className = "spot" + (box ? "" : " none");
+  if (!box) { spot.removeAttribute("style"); card.style.left = (wide - w) / 2 + "px"; card.style.top = Math.max(16, (high - t) / 2) + "px"; return; }
+  const pad = 6, top = box.top - pad, bottom = box.bottom + pad;
+  Object.assign(spot.style, { left: box.left - pad + "px", top: top + "px", width: box.width + 2 * pad + "px", height: box.height + 2 * pad + "px" });
+  card.style.left = Math.max(16, Math.min(box.left - pad, wide - w - 16)) + "px";
+  card.style.top = Math.max(16, Math.min(bottom + 14 + t <= high - 16 ? bottom + 14 : top - 14 - t, high - t - 16)) + "px";
+}
+function closeTour() {
+  if (!tour) return;
+  tour.el.remove();
+  tour = null;
+  tourOver = true;
+  for (const el of document.querySelectorAll("header.top, main")) el.inert = false;
+}
+function endTour() {
+  closeTour();
+  go("today");
+  document.getElementById("view").focus({ preventScroll: true });
+  if (S.tour) act({ kind: "tour_seen" });
+}
+
 /* ---- frame ---- */
 const dark = () => { const t = document.documentElement.dataset.theme; return t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches; };
+function setTheme(next) {
+  if (next === "system") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = next;
+  try { if (next === "system") localStorage.removeItem("seek-theme"); else localStorage.setItem("seek-theme", next); } catch (err) { /* kept for this visit only */ }
+}
 function switchTheme() {
   const next = dark() ? "light" : "dark", system = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-  /* Choosing what the system already shows goes back to following the system. */
-  if (next === system) delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = next;
-  try { if (next === system) localStorage.removeItem("seek-theme"); else localStorage.setItem("seek-theme", next); } catch (err) { /* kept for this visit only */ }
-  keepFocus(frame);
+  setTheme(next === system ? "system" : next);      /* choosing what the system already shows goes back to following it */
+  render();
 }
 function frame() {
   const at = view.kind === "tab" ? "page" : "true";
@@ -913,7 +1033,8 @@ function frame() {
   const swap = dark() ? "Use the light theme" : "Use the dark theme";
   document.getElementById("tools").replaceChildren(h("span", { class: "mono" }, S.sample ? "seek, with sample data" : "seek"),
     h("span", { style: "display:flex;gap:6px" }, LIVE ? h("button", { class: "icon", type: "button", title: "Refresh", "aria-label": "Refresh", "data-k": "refresh", on: { click: () => refresh(false) } }, icon("refresh")) : "",
-    h("button", { class: "icon", type: "button", title: swap, "aria-label": swap, "data-k": "theme", on: { click: switchTheme } }, icon(dark() ? "sun" : "moon"))));
+    h("button", { class: "icon", type: "button", title: swap, "aria-label": swap, "data-k": "theme", on: { click: switchTheme } }, icon(dark() ? "sun" : "moon")),
+    LIVE ? h("a", { class: "icon", to: "settings", title: "Settings", "aria-label": "Settings", "data-k": "tab-settings", "aria-current": view.tab === "settings" ? at : null }, icon("sliders")) : ""));
 }
 /* Redrawing replaces every element, so focus is put back on the one that had it. */
 function keepFocus(draw) {
@@ -930,10 +1051,12 @@ function draw() {
   const y = window.scrollY;
   frame();
   const body = view.kind === "job" ? pageJob() : view.kind === "company" ? pageCompany()
-    : { today: tabToday, matches: tabMatches, pipeline: tabPipeline, outreach: tabOutreach, profile: tabProfile }[view.tab]();
+    : { today: tabToday, matches: tabMatches, pipeline: tabPipeline, outreach: tabOutreach, profile: tabProfile, settings: tabSettings }[view.tab]();
   document.getElementById("view").replaceChildren(LIVE ? "" : h("div", { class: "note", style: "margin:0 0 28px" }, h("span", null, "A snapshot from " + when(S.generated_at) + ". To change anything, run `seek ui`.")),
     ...body.flat(Infinity).filter(Boolean));
   window.scrollTo(0, y);
+  if (tour) placeTour();
+  else if (S.tour && !tourOver && view.kind === "tab" && view.tab === "today") startTour();
 }
 function render() { keepFocus(draw); }
 /* The address says what is open: #matches, #job/12, #company/3. So Back works and a role can be bookmarked. */
@@ -941,19 +1064,21 @@ function follow(first) {
   const [word, id] = location.hash.slice(1).split("/");
   const wasDetail = view.kind !== "tab";
   if ((word === "job" || word === "company") && /^\d+$/.test(id || "")) { view.kind = word; view.id = Number(id); }
-  else { view.kind = "tab"; view.tab = TABS.some(([name]) => name === word) ? word : "today"; }
+  else { view.kind = "tab"; view.tab = PLACES.some(([name]) => name === word) ? word : "today"; }
   const key = view.kind + "/" + view.id;
   if (view.kind !== "tab" && LIVE && !details.has(key)) load(key);
   draw();
-  const title = view.kind === "tab" ? S.setup && view.tab === "today" ? "Setup" : TABS.find(([name]) => name === view.tab)[1] : (document.querySelector("h1") || {}).textContent;
+  const title = view.kind === "tab" ? S.setup && view.tab === "today" ? "Setup" : PLACES.find(([name]) => name === view.tab)[1] : (document.querySelector("h1") || {}).textContent;
   document.title = (title ? title + " · " : "") + "seek";
   window.scrollTo(0, view.kind === "tab" && wasDetail ? view.scroll.get(view.tab) || 0 : 0);
   if (!first) document.getElementById("view").focus({ preventScroll: true });
 }
 if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 window.addEventListener("scroll", () => { if (view.kind === "tab") view.scroll.set(view.tab, window.scrollY); }, { passive: true });
-window.addEventListener("hashchange", () => follow(false));
+window.addEventListener("hashchange", () => { closeTour(); follow(false); });     // Back was pressed during a tour
+for (const name of ["scroll", "resize"]) window.addEventListener(name, placeTour, { passive: true });
 window.addEventListener("keydown", (event) => {
+  if (tour) { if (event.key === "Escape") endTour(); return; }
   if (event.metaKey || event.ctrlKey || event.altKey || event.target.closest("input, textarea, select")) return;
   if (event.key === "/") {
     event.preventDefault();
